@@ -1,18 +1,46 @@
-![RevenueDawg. Your revenue. Your infrastructure. Your rules.](assets/banner.png)
+![RevenueDawg · Self-hosted subscriptions and paywalls · 0% revenue share](assets/banner.png)
 
-**Self-hosted subscriptions, SwiftUI paywalls and in-app purchases for Apple apps. Zero revenue share.**
+# Cut the cost of running app subscriptions
 
-Source available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic and related parties. Independent developers can choose their own tools.
+**RevenueDawg gives Apple developers a SwiftUI paywall, StoreKit 2 purchases and a subscription backend they can run in their own Firebase project.** No monthly RevenueDawg bill. No percentage of your sales.
 
-Install a Swift package. Run the verifier in your Firebase project. Keep the transaction ledger and entitlements in your Firestore database. Use App Store Connect for financial reporting.
+[Try the demo](#try-it-locally) · [Install with your agent](#let-your-agent-install-it) · [Swift SDK](docs/v0.1/SDK.md) · [HTTP API](docs/v0.1/API.md) · [Firestore schema](docs/v0.1/SCHEMA.md) · [Security](SECURITY.md)
 
-[Quick start](#try-it-locally) · [Let your agent install it](#let-your-agent-install-it) · [HTTP API](docs/v0.1/API.md) · [Schema](docs/v0.1/SCHEMA.md) · [Swift](docs/v0.1/SDK.md) · [Security](SECURITY.md)
+## What could you save?
 
-> **Developer preview · 0.1** — Tested with synthetic signed payloads and local Firebase emulators. Live App Store purchases, production deployment, and independent security review are outstanding. Apple and cloud provider fees still apply.
+Say your app earns **$10,000 a month** and a service charges **1%** on that full amount. That’s **$100 each month** or **$1,200 a year** in fees you could put toward your app.
+
+| Monthly revenue subject to the fee | Example fee at 1% | RevenueDawg fee | Annual fee avoided |
+| ---: | ---: | ---: | ---: |
+| $5,000 | $50 | $0 | $600 |
+| $10,000 | $100 | $0 | $1,200 |
+| $50,000 | $500 | $0 | $6,000 |
+
+These examples assume 12 equal months. To estimate **net savings**, start with your actual provider invoice and subtract the extra [Firebase costs](https://firebase.google.com/pricing), maintenance and migration work. Store fees still apply. If your current plan is free, self-hosting can cost more.
+
+> **Developer preview.** This code uses [MIT + NO CLAUDE](LICENSE), a source-available license with an Anthropic exclusion. Tests use synthetic purchases and Firebase emulators. Live store testing, production validation and an independent security review are still ahead.
+
+## Your paywall lives in Xcode
+
+<img src="assets/paywall.png" align="right" width="224" alt="White and blue SwiftUI paywall with monthly and lifetime choices, localized prices and restore purchases">
+
+**Start with [the native paywall](Examples/Store/Paywall.swift).** Change the headline, benefits, colors and plan order. StoreKit supplies the price and billing period. The image uses sample prices.
+
+**Use one Swift package.** Sell subscriptions, lifetime upgrades and consumables. Restore purchases and retry interrupted transactions. The Swift SDK has no external dependencies.
+
+**Keep customer records in your project.** A single HTTPS function checks purchases with Apple and handles App Store Server Notifications V2. Firestore stores transaction history and entitlements.
+
+**Check access from the terminal.** Inspect a customer or reconcile a purchase through audited admin calls. Use App Store Connect for financial reports. No extra website to host.
+
+[Customize the paywall](docs/v0.1/SDK.md#native-paywall) · [Read the payment walkthrough](docs/v0.1/PAYMENTS.md)
+
+<br clear="right">
 
 ## Try it locally
 
-You need Node 24 LTS, Firebase CLI 16, JDK 25, and OpenSSL. No Apple account, signing key or cloud project is needed for this demo.
+Watch a purchase unlock Pro, see a retry leave one transaction, then reverse the purchase. No Apple account, signing key or Firebase project needed.
+
+Install [Node 24.12+ on the 24 LTS line, Firebase CLI 16, JDK 25 and OpenSSL 3](docs/v0.1/SETUP.md#local-verification). Then run the demo.
 
 ```sh
 git clone https://github.com/zschwendi/RevenueDawg.git
@@ -21,32 +49,11 @@ cd RevenueDawg
 ./rd demo
 ```
 
-![CLI replay of a synthetic purchase, duplicate and refund in the local Firebase emulators](assets/demo.gif)
+![Local terminal demo with synthetic signed transactions](assets/demo.gif)
 
-The demo signs test fixtures with a short-lived local certificate chain, runs them through Apple's verification library, and uses Firebase Auth and Firestore emulators. The deployed verifier accepts only Apple's pinned root. [Reproduce the checks](docs/v0.1/VERIFY.md).
+The demo uses a short-lived test issuer, Apple’s verification library and local emulators. The deployed verifier accepts only Apple’s pinned root. [Reproduce the tests](docs/v0.1/VERIFY.md).
 
-## What you get
-
-- **Swift 6 and StoreKit 2.** Consumables, lifetime unlocks, auto-renewable subscriptions, unfinished delivery, restore and configurable offerings. No third-party Swift dependencies.
-- **A native paywall you can edit in Xcode.** Choose your benefits, plans and colors. StoreKit provides the localized price and billing period. The optional [SwiftUI example](Examples/Store/Paywall.swift) includes purchase and restore controls. [Customize it](docs/v0.1/SDK.md#native-paywall).
-- **One HTTPS function.** Apple's server API confirms signed transactions. V2 notifications drive renewals, grace, billing retry, expiration, refunds and revocations.
-- **A ledger you control.** Atomic credits and spends, idempotency keys, per-customer purchase history and current access. Anonymous users can link a sign-in provider while keeping their Firebase UID.
-- **Administration from the terminal.** Inspect a customer, review events, reconcile a transaction with Apple, or inspect audited operator activity. No dashboard or web hosting.
-
-```mermaid
-flowchart LR
-  S[Swift app] -->|Firebase ID token + signed purchase| F[HTTPS function]
-  A[App Store] -->|V2 notification| F
-  F -->|Verify and fetch current status| A
-  F -->|Atomic updates| D[(Firestore)]
-  C[Operator CLI] -->|Audited requests| F
-```
-
-## How the backend works
-
-What happens if someone buys 10 credits, spends 7, then gets a refund? The wallet goes to −7. Replaying the same purchase or refund changes nothing. [Follow the transaction from StoreKit to Firestore](docs/v0.1/PAYMENTS.md).
-
-### Connect your app
+## Connect your app
 
 [Set up Firebase from scratch](docs/v0.1/FIREBASE.md) · [Review operator permissions](docs/v0.1/SETUP.md#cli-and-operator-access)
 
@@ -85,16 +92,26 @@ renewals, revocations and account switching. Report evidence, remaining
 manual steps, rollback instructions and any live checks you could not run.
 ```
 
-## Where it fits
+## When to self-host
 
-| | RevenueDawg | [RevenueCat](https://www.revenuecat.com/pricing/) | [StoreKit 2 directly](https://developer.apple.com/storekit/) |
-|---|---|---|---|
-| Operations | Your Firebase project | Managed service | Your app and any backend you build |
-| Licensing and fees | MITNC-1.0, no project fee. You pay provider costs | Free and paid plans. Check current pricing | Apple developer terms and applicable fees |
-| Stores | Apple | Multiple stores | Apple |
-| Financial reporting | App Store Connect | Hosted analytics available | App Store Connect |
-| Entitlement service | Included, self-hosted | Included, managed | Implement your own if needed |
+Use RevenueDawg when you want to own the paywall code and transaction history, and operating a backend costs you less than your current plan. If you need a visual paywall editor, hosted experiments, managed analytics or turnkey support across stores, include the cost of replacing those tools in your decision.
 
-RevenueDawg has no hosted account, subscription or usage meter. The reference deployment depends on Firebase and Apple's services. Operators own monitoring, billing, incident response and data protection. There is no automatic import of unbound purchases.
+| Approach | What you run | How you pay |
+| --- | --- | --- |
+| **RevenueDawg** | SwiftUI paywalls and your own Firebase backend | $0 to RevenueDawg. You cover infrastructure and maintenance. |
+| [RevenueCat](https://www.revenuecat.com/pricing/) | A client integrated with a managed purchase service | Free tier and plans based on tracked revenue. |
+| [Superwall](https://superwall.com/pricing) | An app integrated with hosted paywall tooling | Free subscription infrastructure. Paywall pricing depends on attributed revenue. |
+| [StoreKit 2 directly](https://developer.apple.com/storekit/) | Your own purchase, verification and entitlement logic | Apple terms and any infrastructure you choose. |
 
-[Migration](docs/v0.1/MIGRATION.md) · [Build your own dashboard](docs/v0.1/CUSTOM.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [MIT + NO CLAUDE license](LICENSE)
+## How it fits together
+
+```mermaid
+flowchart LR
+  S[Swift app] -->|Firebase ID + signed purchase| F[HTTPS function]
+  A[App Store] -->|V2 notification| F
+  F -->|Verify and fetch current status| A
+  F -->|Atomic updates| D[(Firestore)]
+  C[Operator CLI] -->|Audited requests| F
+```
+
+[Migration](docs/v0.1/MIGRATION.md) · [Build your own dashboard](docs/v0.1/CUSTOM.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [License](LICENSE)

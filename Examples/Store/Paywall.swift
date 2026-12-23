@@ -53,7 +53,9 @@ struct Paywall: View {
   @Environment(\.openURL) private var openURL
   @State private var selectedID: String?
 
-  private let gold = Color(red: 1, green: 0.8, blue: 0.31)
+  private let blue = Color(red: 0.035, green: 0.33, blue: 0.84)
+  private let ink = Color(red: 0.045, green: 0.105, blue: 0.22)
+  private let secondaryInk = Color(red: 0.28, green: 0.36, blue: 0.47)
   private var selection: PaywallPlan? { PaywallPlan.selection(selectedID, in: plans) }
 
   var body: some View {
@@ -64,42 +66,39 @@ struct Paywall: View {
     .background(backdrop)
   }
 
-  var backdrop: some View {
-    LinearGradient(colors: [Color(red: 0.14, green: 0.13, blue: 0.22),
-                            Color(red: 0.055, green: 0.055, blue: 0.08)],
-                   startPoint: .topLeading, endPoint: .bottomTrailing)
-  }
+  var backdrop: some View { Color.white }
 
   var content: some View {
     VStack(spacing: 16) {
       Image(systemName: active ? "checkmark.seal.fill" : "pawprint.fill")
-        .font(.system(size: 40, weight: .bold)).foregroundStyle(gold).accessibilityHidden(true)
+        .font(.system(size: 40, weight: .bold)).foregroundStyle(blue).accessibilityHidden(true)
       Text(active ? "You’re all set" : title)
         .font(.largeTitle.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
       if !active {
         VStack(alignment: .leading, spacing: 10) {
           ForEach(benefits, id: \.self) { value in
             Label { Text(value) } icon: {
-              Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(gold)
+              Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(blue)
             }
           }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+        }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
         ForEach(plans) { plan in
           let chosen = selection?.id == plan.id
           Button { selectedID = plan.id } label: {
             HStack(spacing: 12) {
               VStack(alignment: .leading, spacing: 5) {
                 Text(plan.title).font(.headline)
-                Text(plan.price).font(.body.monospacedDigit())
+                Text(plan.price).font(.body.monospacedDigit()).foregroundStyle(secondaryInk)
               }
               Spacer()
               Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                .font(.title2).foregroundStyle(chosen ? gold : .white.opacity(0.65))
+                .font(.title2).foregroundStyle(chosen ? blue : secondaryInk.opacity(0.65))
             }
-            .padding(16).background(.white.opacity(chosen ? 0.12 : 0.055),
+            .multilineTextAlignment(.leading)
+            .padding(16).background(chosen ? blue.opacity(0.055) : Color.white,
                                     in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16)
-              .strokeBorder(chosen ? gold : .white.opacity(0.18), lineWidth: chosen ? 2 : 1))
+              .strokeBorder(chosen ? blue : ink.opacity(0.18), lineWidth: chosen ? 2 : 1))
           }
           .buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : [])
           .disabled(busy)
@@ -113,27 +112,27 @@ struct Paywall: View {
             VStack(spacing: 3) {
               Text(plan.recurring ? "Subscribe" : "Buy once").font(.headline)
               Text(plan.price).font(.subheadline.weight(.medium))
-            }.foregroundStyle(.black).frame(maxWidth: .infinity).padding(.vertical, 13)
-              .background(gold, in: RoundedRectangle(cornerRadius: 16))
+            }.foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 13)
+              .background(blue, in: RoundedRectangle(cornerRadius: 16))
           }.buttonStyle(.plain).disabled(busy)
           if plan.recurring {
             Text("Renews automatically until canceled in your App Store account.")
-              .font(.footnote).foregroundStyle(.white.opacity(0.8))
+              .font(.footnote).foregroundStyle(secondaryInk)
           }
         } else if !plans.isEmpty {
           Text("Plans changed. Choose a plan to continue.")
         }
       }
-      if busy { ProgressView().tint(gold).accessibilityLabel("Contacting the store") }
+      if busy { ProgressView().tint(blue).accessibilityLabel("Contacting the store") }
       if !status.isEmpty { Text(status).font(.callout).accessibilityLabel(status) }
       Button("Restore purchases", action: restore)
-        .buttonStyle(.plain).font(.body.weight(.semibold)).foregroundStyle(gold).disabled(busy)
+        .buttonStyle(.plain).font(.body.weight(.semibold)).foregroundStyle(blue).disabled(busy)
       if let terms, let privacy {
         HStack(spacing: 20) {
           Button("Terms of use") { openURL(terms) }.accessibilityAddTraits(.isLink)
           Button("Privacy policy") { openURL(privacy) }.accessibilityAddTraits(.isLink)
-        }.font(.footnote).buttonStyle(.plain).underline()
+        }.font(.footnote).buttonStyle(.plain).foregroundStyle(secondaryInk).underline()
       }
-    }.foregroundStyle(.white).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+    }.foregroundStyle(ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
   }
 }
