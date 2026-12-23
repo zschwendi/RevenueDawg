@@ -168,6 +168,18 @@ async function request(path, body, base = process.env.RD_URL) {
 }
 async function main() {
   switch (command) {
+    case "paywall-check": {
+      const { checkPaywall } = await import("./paywall-check.mjs");
+      check(
+        !process.stdin.isTTY,
+        "Pipe a JSON array of paywall counts to ./rd paywall-check",
+      );
+      const groups = checkPaywall(JSON.parse(readFileSync(0, "utf8")));
+      print(groups);
+      if (groups.some((g) => !["ok", "collecting"].includes(g.status)))
+        process.exitCode = 2;
+      return;
+    }
     case "doctor":
       return doctor();
     case "prepare":
@@ -211,7 +223,7 @@ async function main() {
       return request("admin/audit", { cursor: arg });
     default:
       console.log(
-        "RevenueDawg 0.1 · StoreKit infrastructure\n\n  ./rd doctor [catalog.json] | prepare | test | smoke | demo | setup | upgrade\n  ./rd health | register | me\n  ./rd customer HASH | transactions [HASH|-] [CURSOR] | events [HASH|-] [CURSOR]\n  ./rd reconcile TRANSACTION_ID | audit [CURSOR]\n\nSee docs/v0.1 for credentials and deployment.",
+        "RevenueDawg 0.1 · StoreKit infrastructure\n\n  ./rd doctor [catalog.json] | prepare | test | smoke | demo | setup | upgrade\n  ./rd health | register | me | paywall-check < counts.json\n  ./rd customer HASH | transactions [HASH|-] [CURSOR] | events [HASH|-] [CURSOR]\n  ./rd reconcile TRANSACTION_ID | audit [CURSOR]\n\nSee docs/v0.1 for credentials and deployment.",
       );
       if (command && command !== "help") process.exitCode = 2;
   }

@@ -11,6 +11,8 @@ Use the [prerequisites](SETUP.md). Run from a clean checkout. The first five com
 ./rd smoke
 ./rd demo
 swift test
+swift test --package-path Examples
+node --test cli/paywall-check.test.mjs
 swift build --package-path Examples
 cli/build-apple.sh
 gitleaks git --redact
@@ -21,6 +23,10 @@ gitleaks git --redact
 - Smoke loads the exported HTTPS function through the Firebase Functions emulator. It tests registration, access and error paths with dummy credentials. The demo exercises CLI reads through the local adapter. Its GIF replays captured synthetic output with condensed timing.
 - Swift tests cover identity, URL validation and cache expiry. The build script links the SDK for macOS, iOS including iPadOS, visionOS, tvOS and watchOS and type-checks the SwiftUI store against iOS and visionOS. The two example executables build on macOS.
 - GitHub Actions is manual only. Pushes, pull requests and tags do not start CI. Use the Actions tab to launch a check when needed. To draft release notes, explicitly run `gh workflow run release.yml --ref vX.Y.Z` for an existing reviewed tag containing the manual workflow. The release job runs checks first and leaves publication to the maintainer.
+
+## Before releasing a paywall change
+
+Run the [simulator checks and phased rollout checklist](PAYWALL.md) across your supported runtimes. Verify that failed loads can recover and alerts group by app version, build and OS.
 
 ## Live acceptance still required
 
