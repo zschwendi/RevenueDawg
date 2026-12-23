@@ -12,5 +12,6 @@ let package = Package(
     .executableTarget(
       name: "Inspect", dependencies: [.product(name: "RevenueDawg", package: "RevenueDawg")],
       path: "Inspect"),
+    .testTarget(name: "PaywallTests", dependencies: ["Store"], path: "PaywallTests"),
   ]
 )

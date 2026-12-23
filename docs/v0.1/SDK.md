@@ -62,3 +62,14 @@ Refresh at launch, foreground, after purchases and before sensitive operations. 
 Run `swift run --package-path Examples Store` on macOS to launch a small sandbox-only SwiftUI paywall. Supply a trusted sandbox endpoint, matching Firebase UID and fresh ID token. Its credential is held only in memory and it has no refresh flow. A real purchase requires a properly signed application with matching bundle, products and sandbox configuration. Copy the example into an appropriately configured Xcode app target for device testing. Supply the period, legal and disclosure copy required for your products before distribution.
 
 For a read-only display of entitlements and balances, set RD_URL and RD_UID and pipe an ID token to `swift run --package-path Examples Inspect`. This registers the customer if missing. Do not use real credentials in CI.
+
+## Native paywall
+
+[Paywall.swift](../../Examples/Store/Paywall.swift) is an optional source file. Copy it into your SwiftUI app or adapt the [sandbox store](../../Examples/Store/Store.swift). No web view, remote UI service or new dependency is involved.
+
+1. Pick an offering with one entitlement, such as the example monthly and lifetime Pro choices. Use the same entitlement in the active-access check. Add an annual subscription to the catalog and list it first in the offering to show it first. Product IDs must match App Store Connect.
+2. Provide your own headline, accurate benefits, app terms and privacy links. The sandbox example omits the legal URLs. Set both URLs before shipping. Edit the icon and colors in SwiftUI. The example never advertises a trial or discounts without eligibility checks.
+3. Load plans with `client.products(offering:)`. Show localized StoreKit prices and full billing periods. Products outside auto-renewable subscriptions and one-time non-consumables are excluded. Clear stale selections when changing offerings.
+4. Keep one transaction listener in your signed-in app session. Purchase the selected product through the SDK and use the verified snapshot to show confirmation. Do not grant access for a pending or cancelled purchase. Keep restore available and surface unresolved items. The server still authorizes protected actions.
+
+Run `swift test --package-path Examples` on macOS to check plan selection. Test with real Sandbox products, including a missing product, a cancelled purchase and a fresh-device restore, before shipping. A code change to this layout requires an app update. This example has no hosted visual editor, experimentation service or analytics.

@@ -1,6 +1,6 @@
 ![RevenueDawg. Your revenue. Your infrastructure. Your rules.](assets/banner.png)
 
-**Self-hosted subscriptions and in-app purchases for Apple apps. Zero revenue share.**
+**Self-hosted subscriptions, SwiftUI paywalls and in-app purchases for Apple apps. Zero revenue share.**
 
 Source available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Section 2 excludes Anthropic and related parties. Independent developers can choose their own tools.
 
@@ -27,7 +27,8 @@ The demo signs test fixtures with a short-lived local certificate chain, runs th
 
 ## What you get
 
-- **Swift 6 and StoreKit 2.** Consumables, lifetime unlocks, auto-renewable subscriptions, unfinished delivery, restore, configurable offerings, and an optional [SwiftUI store example](Examples/Store/Store.swift). No third-party Swift dependencies.
+- **Swift 6 and StoreKit 2.** Consumables, lifetime unlocks, auto-renewable subscriptions, unfinished delivery, restore and configurable offerings. No third-party Swift dependencies.
+- **A native paywall you can edit in Xcode.** Choose your benefits, plans and colors. StoreKit provides the localized price and billing period. The optional [SwiftUI example](Examples/Store/Paywall.swift) includes purchase and restore controls. [Customize it](docs/v0.1/SDK.md#native-paywall).
 - **One HTTPS function.** Apple's server API confirms signed transactions. V2 notifications drive renewals, grace, billing retry, expiration, refunds and revocations.
 - **A ledger you control.** Atomic credits and spends, idempotency keys, per-customer purchase history and current access. Anonymous users can link a sign-in provider while keeping their Firebase UID.
 - **Administration from the terminal.** Inspect a customer, review events, reconcile a transaction with Apple, or inspect audited operator activity. No dashboard or web hosting.

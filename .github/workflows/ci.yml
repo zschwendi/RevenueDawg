@@ -47,4 +47,5 @@ jobs:
           persist-credentials: false
       - run: swift test
       - run: swift build --package-path Examples
+      - run: swift test --package-path Examples
       - run: cli/build-apple.sh

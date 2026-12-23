@@ -12,7 +12,7 @@ build() {
     -emit-module-path "$out/RevenueDawg.swiftmodule" Sources/RevenueDawg/*.swift -o "$out/libRevenueDawg.dylib"
   if [ "$sdk" = iphoneos ] || [ "$sdk" = xros ]; then
     xcrun --sdk "$sdk" swiftc -swift-version 6 -warnings-as-errors -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" \
-      -target "$target" -I "$out" -parse-as-library -typecheck Examples/Store/Store.swift
+      -target "$target" -I "$out" -parse-as-library -typecheck Examples/Store/*.swift
   fi
 }
 build macosx arm64-apple-macosx13.0

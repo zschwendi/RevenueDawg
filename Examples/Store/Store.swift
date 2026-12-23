@@ -49,40 +49,41 @@ struct SignIn: View {
 struct StoreView: View {
   let client: RevenueDawg
   @State private var products: [Product] = []
-  @State private var status = "Loading…"
+  @State private var status = "Loading plans…"
+  @State private var active = false
+  @State private var ready = false
   @State private var busy = false
   #if os(visionOS)
     @Environment(\.purchase) private var present
   #endif
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text("Choose a plan").font(.largeTitle.bold())
-      ForEach(products) { product in
-        Button {
-          Task { await buy(product) }
-        } label: {
-          VStack(alignment: .leading) {
-            Text(product.displayName + " · " + product.displayPrice).bold()
-            Text(product.description)
-          }
-        }
-      }
-      Button("Restore purchases") {
+    Paywall(
+      title: "Unlock Pro",
+      benefits: ["Full access to Pro features", "Restore on your other devices"],
+      plans: ready ? products.compactMap(PaywallPlan.init) : [],
+      active: active, busy: busy, status: status,
+      // Supply your app’s terms and privacy URLs before shipping.
+      terms: nil, privacy: nil,
+      purchase: { id in
+        guard ready, !active, !busy, let product = products.first(where: { $0.id == id }) else { return }
+        busy = true
+        Task { await buy(product) }
+      },
+      restore: {
+        guard !busy else { return }
+        busy = true
         Task {
-          busy = true
           defer { busy = false }
           do {
             let result = try await client.restore()
             show(result.snapshot)
-            if !result.unresolved.isEmpty { status += " · Some purchases need review" }
+            if !result.unresolved.isEmpty { status = "Some purchases need review." }
+            else if !active { status = "No active Pro purchase found." }
           } catch { status = "Restore failed. Check your account." }
         }
-      }
-      Text(status).font(.callout)
-    }
-    .padding(24)
-    .disabled(busy)
+      })
+    .frame(minWidth: 280, minHeight: 350)
     .task {
       let listener = client.listen { update in
         await MainActor.run {
@@ -97,8 +98,9 @@ struct StoreView: View {
       do {
         products = try await client.products()
         let failed = await client.retryUnfinished()
-        show(try await client.refresh())
-        if products.isEmpty { status = "No StoreKit products found" }
+        show(try await client.refresh(allowOffline: false))
+        ready = true
+        if !active && products.compactMap(PaywallPlan.init).isEmpty { status = "No plans available." }
         if !failed.isEmpty { status = "Some purchases still need verification" }
         await withTaskCancellationHandler {
           await listener.value
@@ -110,12 +112,11 @@ struct StoreView: View {
   }
 
   private func show(_ snapshot: Snapshot) {
-    status = snapshot.entitlements.map(\.id).joined(separator: ", ")
-    if status.isEmpty { status = "No active entitlements" }
+    active = snapshot.allows("pro")
+    status = active ? "Pro is active on this account." : ""
   }
 
   private func buy(_ product: Product) async {
-    busy = true
     defer { busy = false }
     do {
       #if os(visionOS)
