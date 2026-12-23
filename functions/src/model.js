@@ -155,6 +155,7 @@ export function normalize(config, t, status = null, renewal = null) {
 // Never let an older snapshot replace a later renewal or newer evidence for one sale.
 export function newer(next, prev) {
   if (!prev) return true;
+  if (next.store === "play") return next.revision > prev.revision;
   if (next.id !== prev.id) {
     if (next.purchasedAt !== prev.purchasedAt)
       return next.purchasedAt > prev.purchasedAt;

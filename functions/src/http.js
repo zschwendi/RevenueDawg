@@ -7,7 +7,7 @@ const jws = (s) =>
   s.length <= 100000 &&
   /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(s);
 const actions = ["customer", "transactions", "events", "audit", "reconcile"];
-export function handler({ config, store, apple, auth }) {
+export function handler({ config, store, apple, auth, play }) {
   const current = async (id) => normalize(config, ...(await apple.current(id)));
   async function confirmed(hint) {
     const t = await current(hint.transactionId);
@@ -82,6 +82,16 @@ export function handler({ config, store, apple, auth }) {
     }
     const id = customerId(identity.uid);
     switch (path) {
+      case "/v1/play/customer":
+      case "/v1/play/verify":
+        check(
+          play && config.environment === "Sandbox",
+          "unknown_endpoint",
+          404,
+        );
+        return path === "/v1/play/customer"
+          ? play.customer(store, id)
+          : play.verify(store, id, b);
       case "/v1/customer":
         return {
           customer: id,

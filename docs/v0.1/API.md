@@ -63,3 +63,14 @@ The API returns `{"error":"machine_code"}`. A gateway or runtime can also fail b
 | 503 | Configuration, verification, database or upstream failure. Retry transient errors with bounded exponential backoff and jitter. Preserve the same spend key. |
 
 No third-party cookies, CORS dashboard, public Firestore queries or customer-selected writes are required. Keep privileged calls server-side.
+
+## Google Play Sandbox
+
+Only on the [experimental Android branch](../../android/README.md) with explicit Play settings. Both routes require a Firebase ID token and return 404 when disabled. The ordinary entitlements, transactions and audited admin reads are shared with Apple.
+
+| Method and path | JSON body | Response |
+| --- | --- | --- |
+| POST /v1/play/customer | `{}` | Registers the UID. Returns customer, environment, packageName, obfuscatedAccountId and plans containing productId, basePlanId and catalogId. |
+| POST /v1/play/verify | `{"purchaseToken":"<opaque Play token>"}` | Reads the Publisher API, checks the test purchase, owner and plan, commits the current state, acknowledges eligible purchases, then returns the shared snapshot. |
+
+Use the returned obfuscatedAccountId in BillingFlowParams. Keep tokens out of logs, traces and query strings. Reject pending payments locally. A 400 indicates invalid or unsupported evidence, 403 means account mismatch, and 404 unknown_customer requires registration. Retry a 409 play_retry with a fresh verification. A 503 play_ack_pending may follow a successful ledger commit. Resubmit the same purchase with backoff. Other conflicts require investigation. Always read the returned entitlements to decide access.

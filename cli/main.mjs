@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { createHash, createPrivateKey } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync, renameSync } from "node:fs";
 import { validateCatalog, check, uuid } from "../functions/src/model.js";
+import { validatePlay } from "../functions/src/play-config.js";
 const [command, arg, extra] = process.argv.slice(2);
 const print = (value) => console.log(JSON.stringify(value, null, 2));
 const run = (cmd, args, options = {}) =>
@@ -78,6 +79,17 @@ async function setup(upgrade) {
         "Invalid Apple settings",
       );
       config.catalog = load(await ask("Catalog JSON path"));
+      if (arg) {
+        check(!extra, "Expected ./rd setup [play.local.json]");
+        config.play = validatePlay({
+          ...config,
+          play: JSON.parse(readFileSync(arg, "utf8")),
+        });
+        console.log(
+          "Play license-test subscriptions enabled for",
+          config.play.packageName,
+        );
+      }
       const path = realpathSync(
         await ask("Absolute .p8 path outside this repository"),
       );
@@ -211,7 +223,7 @@ async function main() {
       return request("admin/audit", { cursor: arg });
     default:
       console.log(
-        "RevenueDawg 0.1 · StoreKit infrastructure\n\n  ./rd doctor [catalog.json] | prepare | test | smoke | demo | setup | upgrade\n  ./rd health | register | me\n  ./rd customer HASH | transactions [HASH|-] [CURSOR] | events [HASH|-] [CURSOR]\n  ./rd reconcile TRANSACTION_ID | audit [CURSOR]\n\nSee docs/v0.1 for credentials and deployment.",
+        "RevenueDawg 0.1 · StoreKit infrastructure\n\n  ./rd doctor [catalog.json] | prepare | test | smoke | demo | setup [play.local.json] | upgrade\n  ./rd health | register | me\n  ./rd customer HASH | transactions [HASH|-] [CURSOR] | events [HASH|-] [CURSOR]\n  ./rd reconcile TRANSACTION_ID | audit [CURSOR]\n\nSee docs/v0.1 for credentials and deployment.",
       );
       if (command && command !== "help") process.exitCode = 2;
   }

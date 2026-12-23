@@ -40,3 +40,17 @@ A single Firestore transaction checks ownership, updates the sale and its projec
 Authenticated admin calls write a started or denied record before access. Success and failure update that record. An interrupted call can leave started even if its ledger write committed. Inspect state before retry. The log is application-level, not tamper-proof against IAM administrators. Maintain separate provider audit logs. Tokens, private keys and compact JWS payloads do not belong in Firestore.
 
 Preserve binding, ownership and deduplication records across restores. Deleting a spend, transaction or notification marker can allow replay. Plan retention, account deletion and recovery with the operator's privacy and accounting obligations. There is no automatic data erasure, archival or backfill job. Snapshot reads scale with the number of grant chains and balances for one customer. Review indexes and cost before high-volume use.
+
+## Google Play Sandbox
+
+The [Android experiment](../../android/README.md) reuses the same customer, bindings, chains, transactions and grants under Sandbox. The Play account identifier is lowercase SHA-256 of UTF-8 `play-account:` followed by the customer's random UUID. It is not a credential. The client receives only the derived value from Play registration.
+
+For Play, both id and original are `gp-` followed by the first 60 hex characters of SHA-256 over UTF-8 `packageName:purchaseToken`. The purchase token and order ID are never stored. Each row represents the latest verified subscription status per purchase token, not a financial history of orders.
+
+| Fields | Meaning |
+| --- | --- |
+| store, playProduct, basePlan, playState | `play`, actual Play product, base plan and Publisher subscription state. The ordinary product field holds the mapped catalog ID. |
+| revision, checkedAt | Sequential local revision and server check time in milliseconds. If another request updates this token during lookup, the caller must retry. |
+| purchasedAt, expiresAt, graceUntil | Play start and expiry times. Grace uses the current expiry. |
+| state, billingRetry, autoRenew | active includes canceled but still paid access, grace, billingRetry for hold, paused or expired. Renewal is 0 or 1. |
+| signedAt, renewalSignedAt, revokedAt, priceMilliunits, currency | Null on Play. The source is an authenticated API read. No Apple signature or financial estimate is implied. |

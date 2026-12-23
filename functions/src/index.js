@@ -5,6 +5,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { handler } from "./http.js";
 import { Ledger } from "./ledger.js";
+import { playStore } from "./play.js";
 import { apple } from "./apple.js";
 import { validateCatalog, check } from "./model.js";
 
@@ -32,6 +33,7 @@ export const revenueDawg = onRequest(
           config,
           store: new Ledger(getFirestore(app), config.environment),
           apple: apple(config),
+          play: config.play ? playStore(config) : undefined,
           auth: getAuth(app),
         });
       } catch {

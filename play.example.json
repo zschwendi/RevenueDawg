@@ -1,0 +1,11 @@
+{
+  "packageName": "com.example.revenuedawg",
+  "serviceAccount": "play-verifier@demo-revenuedawg.iam.gserviceaccount.com",
+  "plans": [
+    {
+      "productId": "pro",
+      "basePlanId": "monthly",
+      "catalogId": "example.pro.monthly"
+    }
+  ]
+}

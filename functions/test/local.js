@@ -8,7 +8,7 @@ import { handler } from "../src/http.js";
 import { config, fixture } from "./fixture.js";
 import assert from "node:assert/strict";
 
-export async function local() {
+export async function local(play) {
   const projectId = "demo-revenuedawg";
   const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
   assert.equal(process.env.GCLOUD_PROJECT, projectId);
@@ -18,7 +18,7 @@ export async function local() {
   const auth = getAuth(app),
     store = new Ledger(getFirestore(app), config.environment);
   const f = fixture();
-  const serve = handler({ config, store, apple: f.apple, auth });
+  const serve = handler({ config, store, apple: f.apple, auth, play });
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);

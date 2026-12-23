@@ -1,3 +1,5 @@
+> **Google Play experiment** · [Kotlin library, shared Firebase setup and limitations](android/README.md) · License testers only. Use [main](https://github.com/zschwendi/RevenueDawg) for the Apple preview.
+
 ![RevenueDawg · Self-hosted subscriptions and paywalls · 0% revenue share](assets/banner.png)
 
 # Cut the cost of running app subscriptions

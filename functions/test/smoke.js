@@ -6,6 +6,7 @@ const secret = "functions/.secret.local";
 const settings = {
   project,
   environment: "Sandbox",
+  play: JSON.parse(readFileSync("play.example.json", "utf8")),
   bundle: "example.revenuedawg",
   appId: 123456789,
   issuer: "local",
@@ -55,7 +56,13 @@ if (process.argv[2] !== "request") {
     });
   const customer = await post("customer");
   assert.equal(customer.status, 200);
-  assert.equal((await customer.json()).environment, "Sandbox");
+  const apple = await customer.json();
+  assert.equal(apple.environment, "Sandbox");
+  const play = await (await post("play/customer")).json();
+  assert.equal(play.customer, apple.customer);
+  assert.equal(play.packageName, settings.play.packageName);
+  assert.match(play.obfuscatedAccountId, /^[a-f0-9]{64}$/);
+  assert.equal((await post("play/verify")).status, 400);
   const result = await post("entitlements");
   assert.deepEqual((await result.json()).entitlements, []);
   assert.equal(
@@ -64,6 +71,6 @@ if (process.argv[2] !== "request") {
   );
   assert.equal((await post("admin/transactions")).status, 403);
   console.log(
-    "Functions emulator passed: health, sign-up, binding, snapshot, invalid signature, admin denial",
+    "Functions emulator passed: health, sign-up, shared Apple and Play binding, snapshot, invalid signature, admin denial",
   );
 }

@@ -77,6 +77,16 @@ export class Ledger {
         409,
       );
       const previous = (await tx.get(transaction)).data();
+      if (t.store === "play") {
+        check((previous?.revision ?? 0) + 1 === t.revision, "play_retry", 409);
+        check(
+          !previous ||
+            (previous.playProduct === t.playProduct &&
+              previous.basePlan === t.basePlan),
+          "play_plan_conflict",
+          409,
+        );
+      }
       if (previous)
         check(
           previous.customer === id &&

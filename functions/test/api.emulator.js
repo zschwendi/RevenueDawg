@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { playStore } from "../src/play.js";
+import { Fault } from "../src/model.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -344,6 +347,185 @@ test("Auth + HTTP + signed test StoreKit payloads + Firestore", async (t) => {
         disabled: true,
       });
       await post("admin/customer", admin, { customer }, 401);
+    },
+  );
+});
+
+test("Play routes stay closed without explicit settings", async (t) => {
+  const ctx = await local();
+  t.after(() => ctx.close());
+  const user = await ctx.user();
+  for (const path of ["play/customer", "play/verify"])
+    await ctx.post(path, user, {}, 404);
+});
+
+test("Play license tests share the Apple Firebase ledger", async (t) => {
+  const settings = {
+    ...config,
+    project: "demo-revenuedawg",
+    play: JSON.parse(
+      readFileSync(new URL("../../play.example.json", import.meta.url)),
+    ),
+  };
+  let purchase,
+    acks = 0,
+    intercept,
+    ackError = true;
+  const proof = { purchaseToken: "synthetic/test-purchase-token" };
+  const play = playStore(settings, {
+    async get(raw) {
+      assert.equal(raw, proof.purchaseToken);
+      const snapshot = structuredClone(purchase);
+      if (intercept) await intercept();
+      return snapshot;
+    },
+    async acknowledge(product, raw) {
+      assert.equal(raw, proof.purchaseToken);
+      assert.equal(product, "pro");
+      assert.equal(
+        (await ctx.store.snapshot(apple.customer)).entitlements[0].id,
+        "pro",
+      );
+      acks++;
+      if (ackError) throw new Fault(503, "play_ack_pending");
+      purchase.acknowledgementState = "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
+    },
+  });
+  const ctx = await local(play);
+  t.after(() => ctx.close());
+  const { post, user, jws, db } = ctx;
+  const alice = await user(),
+    bob = await user();
+  const apple = await post("customer", alice);
+  const android = await post("play/customer", alice);
+  const other = await post("play/customer", bob);
+  assert.equal(apple.customer, android.customer);
+  assert.match(android.obfuscatedAccountId, /^[a-f0-9]{64}$/);
+  assert.notEqual(android.obfuscatedAccountId, other.obfuscatedAccountId);
+  assert(!JSON.stringify(android).includes("serviceAccount"));
+  assert.equal(apple.catalog.products[0].id, android.plans[0].catalogId);
+  const verify = (status = 200) => post("play/verify", alice, proof, status);
+  const access = async () => (await post("entitlements", alice)).entitlements;
+  const sample = {
+    testPurchase: {},
+    startTime: new Date(Date.now() - 10000).toISOString(),
+    acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING",
+    subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+    externalAccountIdentifiers: {
+      obfuscatedExternalAccountId: android.obfuscatedAccountId,
+    },
+    lineItems: [
+      {
+        productId: "pro",
+        offerDetails: { basePlanId: "monthly" },
+        expiryTime: new Date(Date.now() + 3600000).toISOString(),
+        autoRenewingPlan: { autoRenewEnabled: true },
+      },
+    ],
+  };
+  await t.test(
+    "reject unsigned client claims, unbound, pending, real-money, linked and unsupported plans",
+    async () => {
+      purchase = sample;
+      await post("play/verify", null, proof, 401);
+      await post("play/verify", bob, proof, 403);
+      await post("play/verify", alice, { ...proof, product: "fake" }, 400);
+      await post("play/verify", alice, { purchaseToken: ".." }, 400);
+      for (const patch of [
+        { testPurchase: undefined },
+        { linkedPurchaseToken: "old" },
+        { subscriptionState: "SUBSCRIPTION_STATE_PENDING" },
+        { lineItems: [...sample.lineItems, ...sample.lineItems] },
+        { lineItems: [{ ...sample.lineItems[0], productId: "wrong" }] },
+        {
+          lineItems: [
+            {
+              ...sample.lineItems[0],
+              offerDetails: { basePlanId: "unexpected" },
+            },
+          ],
+        },
+        {
+          lineItems: [{ ...sample.lineItems[0], autoRenewingPlan: undefined }],
+        },
+      ]) {
+        purchase = { ...sample, ...patch };
+        await verify(400);
+      }
+      assert.equal(acks, 0);
+      assert.deepEqual(await access(), []);
+    },
+  );
+  await t.test(
+    "durable grant before acknowledgement, retry without duplicate or leaked token",
+    async () => {
+      purchase = structuredClone(sample);
+      assert.equal((await verify(503)).error, "play_ack_pending");
+      assert.equal((await access())[0].id, "pro");
+      ackError = false;
+      await verify();
+      await verify();
+      assert.equal(acks, 2);
+      const history = await post("transactions", alice);
+      assert.equal(history.items.length, 1);
+      assert.match(history.items[0].key, /^gp-[a-f0-9]{60}$/);
+      assert(!JSON.stringify(history).includes(proof.purchaseToken));
+      assert(!JSON.stringify(history).includes(android.obfuscatedAccountId));
+      assert(!JSON.stringify(history).includes(apple.appAccountToken));
+      assert.deepEqual((await post("entitlements", bob)).entitlements, []);
+    },
+  );
+  await t.test(
+    "access follows cancellation, grace, pause, hold and expiry",
+    async () => {
+      for (const [state, allowed] of [
+        ["CANCELED", 1],
+        ["IN_GRACE_PERIOD", 1],
+        ["PAUSED", 0],
+        ["ON_HOLD", 0],
+        ["EXPIRED", 0],
+      ]) {
+        purchase.subscriptionState = "SUBSCRIPTION_STATE_" + state;
+        assert.equal((await verify()).entitlements.length, allowed);
+      }
+      purchase.subscriptionState = "SUBSCRIPTION_STATE_CANCELED";
+      purchase.lineItems[0].expiryTime = new Date(
+        Date.now() - 100,
+      ).toISOString();
+      assert.equal((await verify()).entitlements.length, 0);
+    },
+  );
+  await t.test(
+    "a delayed lookup cannot undo a newer store observation",
+    async () => {
+      purchase.lineItems[0].expiryTime = sample.lineItems[0].expiryTime;
+      purchase.subscriptionState = "SUBSCRIPTION_STATE_ACTIVE";
+      intercept = async () => {
+        intercept = null;
+        purchase.subscriptionState = "SUBSCRIPTION_STATE_ON_HOLD";
+        await verify();
+      };
+      assert.equal((await verify(409)).error, "play_retry");
+      assert.deepEqual(await access(), []);
+    },
+  );
+  await t.test(
+    "an Apple lifetime grant survives Play expiry and both use one Pro entitlement",
+    async () => {
+      purchase.subscriptionState = "SUBSCRIPTION_STATE_ACTIVE";
+      await verify();
+      const sale = transaction(apple.appAccountToken, {
+        transactionId: "807001",
+        originalTransactionId: "807001",
+      });
+      db.set(sale.transactionId, { sale });
+      await post("verify", alice, { signedTransaction: jws(sale) });
+      assert.equal((await access()).length, 1);
+      purchase.subscriptionState = "SUBSCRIPTION_STATE_EXPIRED";
+      const result = await verify();
+      assert.equal(result.entitlements[0].product, "example.pro.forever");
+      assert.equal(result.entitlements[0].until, null);
+      assert.equal(result.subscriptions[0].state, "expired");
     },
   );
 });
