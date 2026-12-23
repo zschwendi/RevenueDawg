@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="368" viewBox="0 0 1280 368" role="img" aria-label="RevenueDawg. Own your revenue.">
+<defs><pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1.05" fill="#ecebdc" opacity=".12"/></pattern></defs>
+<rect width="1280" height="368" fill="#111215"/>
+<rect x="0" width="365" height="368" fill="url(#dots)"/>
+<g transform="translate(47 38) scale(1.32)"><path fill="#ff682c" d="M19 21Q17 7 30 14L82 43Q110 36 138 43L190 14Q203 7 201 21L192 97L208 137L181 150L166 177L110 209L54 177L39 150L12 137L28 97Z"/>
+<path fill="#111215" d="M36 35L69 56L40 84ZM184 35L151 56L180 84Z"/>
+<path fill="#242126" d="M40 109L58 82L91 85L110 121L129 85L162 82L180 109L156 135L110 170L64 135Z"/>
+<path fill="#fff6dd" d="M53 103L88 112Q64 129 53 103ZM167 103L132 112Q156 129 167 103Z"/>
+<path fill="#ffcd86" d="M58 82L71 71L91 85ZM162 82L149 71L129 85Z"/>
+<path fill="#fff6dd" d="M30 121L65 131L91 119L110 85L129 119L155 131L190 121L165 148L151 169L110 192L69 169L55 148Z"/>
+<path fill="#111215" d="M85 132Q81 124 94 124H126Q139 124 135 132L118 148Q110 156 102 148Z"/>
+<path fill="none" stroke="#111215" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M110 143V157Q122 171 138 157M110 157Q98 171 82 157"/></g>
+<g font-family="Avenir Next, Helvetica, sans-serif">
+<text x="381" y="97" font-size="19" fill="#ff8353" font-weight="bold" letter-spacing="4">STOREKIT 2   /   SWIFT   /   FIREBASE</text>
+<text x="372" y="205" letter-spacing="-6" font-weight="900" font-size="115" fill="#fff6dd">Revenue<tspan fill="#ff682c">Dawg</tspan></text>
+<text x="381" y="276" fill="#f1ece0" font-size="39" font-weight="500" letter-spacing="-1.2">Your revenue. Your infrastructure. Your rules.</text>
+</g></svg>

@@ -1,0 +1,27 @@
+{
+  "products": [
+    {
+      "id": "example.pro.monthly",
+      "type": "subscription",
+      "entitlement": "pro"
+    },
+    {
+      "id": "example.pro.forever",
+      "type": "nonConsumable",
+      "entitlement": "pro"
+    },
+    {
+      "id": "example.credits.10",
+      "type": "consumable",
+      "entitlement": "credits",
+      "units": 10
+    }
+  ],
+  "offerings": [
+    {
+      "id": "default",
+      "products": ["example.pro.monthly", "example.pro.forever"]
+    },
+    { "id": "extras", "products": ["example.credits.10"] }
+  ]
+}
