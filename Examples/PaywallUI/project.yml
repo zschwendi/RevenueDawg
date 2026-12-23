@@ -1,0 +1,35 @@
+name: PaywallCheck
+options:
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PaywallCheck:
+    type: application
+    platform: iOS
+    sources: [Host.swift, Paywall.swift, PaywallEvents.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.revenuedawg.paywallcheck
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+  PaywallUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PaywallUITests.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: dev.revenuedawg.paywallcheck.uitests
+      TEST_TARGET_NAME: PaywallCheck
+    dependencies:
+      - target: PaywallCheck
+schemes:
+  PaywallCheck:
+    build:
+      targets:
+        PaywallCheck: all
+    test:
+      targets: [PaywallUITests]

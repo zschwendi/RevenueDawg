@@ -42,7 +42,9 @@ struct PaywallPlan: Identifiable, Equatable {
 struct Paywall: View {
   let title: String
   let benefits: [String]
-  let plans: [PaywallPlan]
+  let loadPlans: @MainActor () async throws -> [PaywallPlan]
+  var report: PaywallEvent.Sink = PaywallEvent.log
+  var loadTimeout: Duration = .seconds(20)
   let active: Bool
   let busy: Bool
   let status: String
@@ -52,6 +54,9 @@ struct Paywall: View {
   let restore: () -> Void
   @Environment(\.openURL) private var openURL
   @State private var selectedID: String?
+  @State private var load = PaywallLoad()
+  @State private var reportedOutcome = false
+  private var plans: [PaywallPlan] { load.plans }
 
   private let blue = Color(red: 0.035, green: 0.33, blue: 0.84)
   private let ink = Color(red: 0.045, green: 0.105, blue: 0.22)
@@ -64,6 +69,35 @@ struct Paywall: View {
         .frame(maxWidth: 510).frame(maxWidth: .infinity)
     }
     .background(backdrop)
+    .onAppear { report(PaywallEvent(.requested)) }
+    .onDisappear { reportedOutcome = false }
+    .task(id: load.request) {
+      guard let id = load.request else { return }
+      do {
+        let available = try await loadPlans()
+        guard !Task.isCancelled else { return }
+        finish(.success(available), for: id)
+      } catch {
+        guard !Task.isCancelled else { return }
+        finish(.failure(error), for: id)
+      }
+    }
+    .task(id: load.request) {
+      guard let id = load.request else { return }
+      do { try await Task.sleep(for: loadTimeout) } catch { return }
+      guard !Task.isCancelled else { return }
+      finish(.failure(PlanFailure.timeout), for: id)
+    }
+  }
+
+  private func finish(_ result: Result<[PaywallPlan], Error>, for id: Int) {
+    if let event = load.finish(result, for: id) { report(event) }
+  }
+
+  private func outcome(_ kind: PaywallEvent.Kind) {
+    guard !reportedOutcome else { return }
+    reportedOutcome = true
+    report(PaywallEvent(kind))
   }
 
   var backdrop: some View { Color.white }
@@ -74,7 +108,11 @@ struct Paywall: View {
         .font(.system(size: 40, weight: .bold)).foregroundStyle(blue).accessibilityHidden(true)
       Text(active ? "You’re all set" : title)
         .font(.largeTitle.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-      if !active {
+      if active {
+        Text("Pro is active on this account.")
+          .accessibilityIdentifier("paywall.active")
+          .onAppear { outcome(.alreadyActive) }
+      } else {
         VStack(alignment: .leading, spacing: 10) {
           ForEach(benefits, id: \.self) { value in
             Label { Text(value) } icon: {
@@ -82,6 +120,18 @@ struct Paywall: View {
             }
           }
         }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+        if load.loading {
+          ProgressView("Loading plans…").tint(blue).accessibilityIdentifier("paywall.loading")
+        } else if plans.isEmpty {
+          Text("We couldn’t load the plans. Check your connection and try again.")
+            .font(.callout).accessibilityIdentifier("paywall.unavailable")
+          Button("Retry") {
+            guard !busy, load.retry() else { return }
+            report(PaywallEvent(.retry))
+          }
+          .buttonStyle(.borderedProminent).tint(blue).disabled(busy)
+          .accessibilityIdentifier("paywall.retry")
+        }
         ForEach(plans) { plan in
           let chosen = selection?.id == plan.id
           Button { selectedID = plan.id } label: {
@@ -115,6 +165,18 @@ struct Paywall: View {
             }.foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 13)
               .background(blue, in: RoundedRectangle(cornerRadius: 16))
           }.buttonStyle(.plain).disabled(busy)
+            .accessibilityIdentifier("paywall.buy")
+            .background {
+              // Count a laid-out checkout control, never a fetch or an empty shell.
+              GeometryReader { bounds in
+                Color.clear.task(id: bounds.size) {
+                  guard bounds.size.width > 0, bounds.size.height > 0 else { return }
+                  await Task.yield()
+                  guard !Task.isCancelled else { return }
+                  outcome(.rendered)
+                }
+              }
+            }
           if plan.recurring {
             Text("Renews automatically until canceled in your App Store account.")
               .font(.footnote).foregroundStyle(secondaryInk)
@@ -127,6 +189,7 @@ struct Paywall: View {
       if !status.isEmpty { Text(status).font(.callout).accessibilityLabel(status) }
       Button("Restore purchases", action: restore)
         .buttonStyle(.plain).font(.body.weight(.semibold)).foregroundStyle(blue).disabled(busy)
+        .accessibilityIdentifier("paywall.restore")
       if let terms, let privacy {
         HStack(spacing: 20) {
           Button("Terms of use") { openURL(terms) }.accessibilityAddTraits(.isLink)

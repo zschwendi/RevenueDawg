@@ -28,6 +28,8 @@ These examples assume 12 equal months. To estimate **net savings**, start with y
 
 **Start with [the native paywall](Examples/Store/Paywall.swift).** Change the headline, benefits, colors and plan order. StoreKit supplies the price and billing period. The image uses sample prices.
 
+**Keep checkout available.** A failed load shows Retry and Restore. [Check for missing buy buttons](docs/v0.1/PAYWALL.md) by app build and OS version, run the local simulator tests and roll out updates in phases.
+
 **Use one Swift package.** Sell subscriptions, lifetime upgrades and consumables. Restore purchases and retry interrupted transactions. The Swift SDK has no external dependencies.
 
 **Keep customer records in your project.** A single HTTPS function checks purchases with Apple and handles App Store Server Notifications V2. Firestore stores transaction history and entitlements.

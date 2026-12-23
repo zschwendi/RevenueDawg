@@ -49,9 +49,10 @@ struct SignIn: View {
 struct StoreView: View {
   let client: RevenueDawg
   @State private var products: [Product] = []
-  @State private var status = "Loading plans…"
+  @State private var status = ""
   @State private var active = false
-  @State private var ready = false
+  @State private var retriedDeliveries = false
+  var report: PaywallEvent.Sink = PaywallEvent.log
   @State private var busy = false
   #if os(visionOS)
     @Environment(\.purchase) private var present
@@ -61,12 +62,29 @@ struct StoreView: View {
     Paywall(
       title: "Unlock Pro",
       benefits: ["Full access to Pro features", "Restore on your other devices"],
-      plans: ready ? products.compactMap(PaywallPlan.init) : [],
+      loadPlans: {
+        let available = try await client.products()
+        try Task.checkCancellation()
+        var unresolved = false
+        if !retriedDeliveries {
+          let failed = await client.retryUnfinished()
+          try Task.checkCancellation()
+          retriedDeliveries = true
+          unresolved = !failed.isEmpty
+        }
+        let snapshot = try await client.refresh(allowOffline: false)
+        try Task.checkCancellation()
+        products = available
+        show(snapshot)
+        if unresolved { status = "Some purchases still need verification" }
+        return available.compactMap(PaywallPlan.init)
+      },
+      report: report,
       active: active, busy: busy, status: status,
       // Supply your app’s terms and privacy URLs before shipping.
       terms: nil, privacy: nil,
       purchase: { id in
-        guard ready, !active, !busy, let product = products.first(where: { $0.id == id }) else { return }
+        guard !active, !busy, let product = products.first(where: { $0.id == id }) else { return }
         busy = true
         Task { await buy(product) }
       },
@@ -80,7 +98,10 @@ struct StoreView: View {
             show(result.snapshot)
             if !result.unresolved.isEmpty { status = "Some purchases need review." }
             else if !active { status = "No active Pro purchase found." }
-          } catch { status = "Restore failed. Check your account." }
+          } catch {
+            report(PaywallEvent(.restoreFailed, error: error))
+            status = "Restore failed. Check your account."
+          }
         }
       })
     .frame(minWidth: 280, minHeight: 350)
@@ -94,26 +115,18 @@ struct StoreView: View {
           }
         }
       }
-      defer { listener.cancel() }
-      do {
-        products = try await client.products()
-        let failed = await client.retryUnfinished()
-        show(try await client.refresh(allowOffline: false))
-        ready = true
-        if !active && products.compactMap(PaywallPlan.init).isEmpty { status = "No plans available." }
-        if !failed.isEmpty { status = "Some purchases still need verification" }
-        await withTaskCancellationHandler {
-          await listener.value
-        } onCancel: {
-          listener.cancel()
-        }
-      } catch { status = "Check the sandbox configuration and session." }
+      // A load failure or retry must never stop or duplicate the transaction listener.
+      await withTaskCancellationHandler {
+        await listener.value
+      } onCancel: {
+        listener.cancel()
+      }
     }
   }
 
   private func show(_ snapshot: Snapshot) {
     active = snapshot.allows("pro")
-    status = active ? "Pro is active on this account." : ""
+    status = ""
   }
 
   private func buy(_ product: Product) async {
@@ -131,6 +144,9 @@ struct StoreView: View {
       case .cancelled: status = "Cancelled"
       case .pending: status = "Awaiting approval"
       }
-    } catch { status = "Purchase or verification failed. Retry unfinished purchases." }
+    } catch {
+      report(PaywallEvent(.purchaseFailed, error: error))
+      status = "Purchase or verification failed. Retry unfinished purchases."
+    }
   }
 }
