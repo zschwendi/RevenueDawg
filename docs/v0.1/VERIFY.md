@@ -20,7 +20,7 @@ gitleaks git --redact
 - The integration suite runs the HTTP handler against emulated Firebase Authentication and Firestore. It checks owner conflicts, guest linking, direct rules denial, concurrent credits and spending, subscription transitions, notification retries, pagination, audit and role changes. Apple API responses come from a synthetic fixture.
 - Smoke loads the exported HTTPS function through the Firebase Functions emulator. It tests registration, access and error paths with dummy credentials. The demo exercises CLI reads through the local adapter. Its GIF replays captured synthetic output with condensed timing.
 - Swift tests cover identity, URL validation and cache expiry. The build script links the SDK for macOS, iOS including iPadOS, visionOS, tvOS and watchOS and type-checks the SwiftUI store against iOS and visionOS. The two example executables build on macOS.
-- GitHub Actions runs checks on pushes and pull requests without cloud credentials. Pushing a reviewed semantic version tag runs checks and drafts release notes. Review and publish the release separately.
+- GitHub Actions is manual only. Pushes, pull requests and tags do not start CI. Use the Actions tab to launch a check when needed. To draft release notes, explicitly run `gh workflow run release.yml --ref vX.Y.Z` for an existing reviewed tag containing the manual workflow. The release job runs checks first and leaves publication to the maintainer.
 
 ## Live acceptance still required
 
