@@ -14,6 +14,8 @@ cleanup() {
 }
 trap 'cleanup; rm -rf "$scratch"' EXIT
 cp Examples/PaywallUI/{project.yml,Host.swift,PaywallUITests.swift} Examples/Store/{Paywall,PaywallEvents}.swift "$scratch/"
+mkdir "$scratch/SDK"
+cp -R Package.swift Sources Tests "$scratch/SDK/"
 cd "$scratch"
 xcodegen generate
 xcrun simctl list runtimes --json > runtimes.json

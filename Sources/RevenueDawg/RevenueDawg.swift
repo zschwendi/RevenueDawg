@@ -25,10 +25,31 @@ public actor RevenueDawg {
   private let session: URLSession
   private var cached: Snapshot?
   private var closed = false
+  private let offline: OfflineAccess?
+  private var accountToken: UUID?
+  private var generation = 0
+  private var hintsDisabled = false
 
+  /// Pass a live, local UID lookup to opt in to StoreKit-assisted cold starts.
   public init(
-    endpoint: URL, environment: StoreEnvironment, uid: String, credentials: @escaping Credentials
+    endpoint: URL, environment: StoreEnvironment, uid: String,
+    offlineUserID: (@Sendable () -> String?)? = nil, credentials: @escaping Credentials
   ) throws {
+    let offline = offlineUserID.map {
+      OfflineAccess(
+        userID: $0, storage: DeviceStorage(endpoint: endpoint, environment: environment, uid: uid))
+    }
+    try self.init(
+      endpoint: endpoint, environment: environment, uid: uid, offline: offline,
+      credentials: credentials)
+  }
+
+  init(
+    endpoint: URL, environment: StoreEnvironment, uid: String,
+    offline: OfflineAccess?, configuration: URLSessionConfiguration = .ephemeral,
+    credentials: @escaping Credentials
+  ) throws {
+    self.offline = offline
     guard endpoint.scheme == "https", endpoint.host != nil, endpoint.user == nil,
       endpoint.password == nil, endpoint.query == nil, endpoint.fragment == nil, !uid.isEmpty
     else { throw DawgError.invalidEndpoint }
@@ -36,7 +57,6 @@ public actor RevenueDawg {
     self.environment = environment
     self.expected = customerHash(uid)
     self.credentials = credentials
-    let configuration = URLSessionConfiguration.ephemeral
     configuration.urlCache = nil
     configuration.httpCookieStorage = nil
     configuration.timeoutIntervalForRequest = 65
@@ -44,30 +64,60 @@ public actor RevenueDawg {
       configuration: configuration, delegate: NoRedirect(), delegateQueue: nil)
   }
 
+  private func forget() {
+    generation += 1
+    hintsDisabled = true
+    accountToken = nil
+    cached = nil
+    offline?.storage.write(nil)
+  }
+
   public func signOut() {
     closed = true
-    cached = nil
+    forget()
     session.invalidateAndCancel()
   }
 
-  private func post<T: Decodable>(_ path: String, body: Data = Data("{}".utf8)) async throws -> T {
+  private func checkUser() throws {
     guard !closed else { throw DawgError.identityChanged }
-    let auth = try await credentials()
-    guard !closed, customerHash(auth.uid) == expected, !auth.token.isEmpty else {
-      cached = nil
+    if let offline, offline.userID().map(customerHash) != expected {
+      forget()
+      throw DawgError.identityChanged
+    }
+  }
+
+  private func post<T: Decodable>(_ path: String, body: Data = Data("{}".utf8)) async throws -> T {
+    try checkUser()
+    let auth: (uid: String, token: String)
+    do {
+      auth = try await credentials()
+    } catch DawgError.identityChanged {
+      forget()
+      throw DawgError.identityChanged
+    }
+    try checkUser()
+    guard customerHash(auth.uid) == expected, !auth.token.isEmpty else {
+      forget()
       throw DawgError.identityChanged
     }
     var request = URLRequest(
       url: endpoint.appendingPathComponent("v1").appendingPathComponent(path))
     request.httpMethod = "POST"
+    if path == "paywall" { request.timeoutInterval = 2 }
     request.setValue("Bearer " + auth.token, forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = body
     let (data, response) = try await session.data(for: request)
-    guard !closed else { throw DawgError.identityChanged }
+    try checkUser()
     guard let http = response as? HTTPURLResponse else { throw DawgError.invalidResponse }
     guard http.statusCode == 200 else {
-      cached = nil
+      if http.statusCode == 401 || http.statusCode == 403
+        || path == "entitlements" && http.statusCode == 404
+      {
+        forget()
+      } else if path != "paywall" {
+        cached = nil
+      }
       let error = try? JSONDecoder().decode([String: String].self, from: data)
       throw DawgError.server(http.statusCode, error?["error"] ?? "request_failed")
     }
@@ -76,7 +126,7 @@ public actor RevenueDawg {
 
   private func validate(_ customer: String, _ env: StoreEnvironment) throws {
     guard customer == expected, env == environment else {
-      cached = nil
+      forget()
       throw DawgError.identityChanged
     }
   }
@@ -84,27 +134,70 @@ public actor RevenueDawg {
   public func customer() async throws -> Customer {
     let result: Customer = try await post("customer")
     try validate(result.customer, result.environment)
+    if let offline {
+      if let previous = accountToken ?? offline.storage.read()?.token,
+        previous != result.appAccountToken
+      {
+        forget()
+      }
+      accountToken = result.appAccountToken
+    }
     return result
   }
 
   private func remember(_ snapshot: Snapshot) throws -> Snapshot {
     try validate(snapshot.customer, snapshot.environment)
     if let cached, cached.asOf > snapshot.asOf { return cached }
+    generation += 1
     cached = snapshot
+    if let offline {
+      let token = accountToken ?? offline.storage.read()?.token
+      accountToken = token
+      hintsDisabled = token == nil || snapshot.entitlements.isEmpty
+      if let token, !snapshot.entitlements.isEmpty {
+        offline.storage.write(
+          OfflineRecord(
+            token: token, customer: expected, environment: environment,
+            asOf: snapshot.asOf, grants: snapshot.entitlements))
+      } else {
+        offline.storage.write(nil)
+      }
+    }
     return snapshot
   }
 
-  /// Offline fallback excludes balances and subscription details and never persists across users.
+  /// Optional immediate UI hint while the authoritative refresh is in flight.
+  public func localEntitlements() async -> Snapshot? {
+    guard !closed, !hintsDisabled, let offline, offline.userID().map(customerHash) == expected,
+      let record = offline.storage.read(), record.customer == expected,
+      record.environment == environment, accountToken == nil || accountToken == record.token,
+      cached == nil || cached?.asOf == record.asOf
+    else { return nil }
+    let start = generation
+    let purchases = await offline.purchases()
+    guard !closed, !Task.isCancelled, start == generation,
+      offline.userID().map(customerHash) == expected
+    else { return nil }
+    return record.snapshot(matching: purchases, at: Date())
+  }
+
+  /// Offline fallback excludes balances and subscription details.
   public func refresh(allowOffline: Bool = true) async throws -> Snapshot {
     do {
       let result: Snapshot = try await post("entitlements")
       return try remember(result)
     } catch let error as URLError {
-      if allowOffline, !closed,
-        [.notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code),
-        let offline = cached?.offline(at: Date())
+      if allowOffline, !closed, !Task.isCancelled,
+        [
+          .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost,
+          .cannotFindHost, .dnsLookupFailed,
+        ].contains(error.code)
       {
-        return offline
+        if offline != nil {
+          if let hint = await localEntitlements() { return hint }
+        } else if let hint = cached?.offline(at: Date()) {
+          return hint
+        }
       }
       throw error
     }
@@ -117,6 +210,65 @@ public actor RevenueDawg {
     }
     let available = try await Product.products(for: ids)
     return ids.compactMap { id in available.first { $0.id == id } }
+  }
+
+  /// Optional presentation endpoint. Supports a backend without a remote paywall document.
+  public func paywallConfiguration(placement: String = "default") async throws
+    -> PaywallConfiguration
+  {
+    let body = try JSONEncoder().encode(["placement": placement])
+    return try await post("paywall", body: body)
+  }
+
+  /// Fetch only products for the app's expected grant. Invalid or disabled variants keep local copy.
+  public func paywall(
+    placement: String = "default", entitlement: String,
+    fallbackOffering: String = "default"
+  ) async throws
+    -> (configuration: PaywallConfiguration?, products: [Product])
+  {
+    let catalog = try await customer().catalog
+    var choice: PaywallConfiguration?
+    do {
+      let config = try await paywallConfiguration(placement: placement)
+      if config.accepts(placement: placement, entitlement: entitlement, catalog: catalog) {
+        choice = config
+      }
+    } catch DawgError.server(let status, _) where status != 401 && status != 403 {
+      // The optional endpoint may be unavailable on an earlier backend.
+    } catch is DecodingError {
+      // Unsupported layout or malformed data. Use the built-in presentation.
+    } catch let error as URLError where error.code != .cancelled {
+      // The authenticated catalog already contains the default offering.
+    }
+    try Task.checkCancellation()
+    try checkUser()
+    func fetch(_ ids: [String]) async throws -> [Product] {
+      let available = try await Product.products(for: ids)
+      return ids.compactMap { id in
+        available.first { product in
+          guard product.id == id else { return false }
+          let kind = catalog.products.first { $0.id == id }?.type
+          return (product.type == .nonConsumable && kind == "nonConsumable")
+            || (product.type == .autoRenewable && kind == "subscription"
+              && product.subscription != nil)
+        }
+      }
+    }
+    if let variant = choice?.variant,
+      let ids = catalog.paywallProducts(variant.offering, entitlement: entitlement)
+    {
+      let products = try await fetch(ids)
+      try checkUser()
+      if !products.isEmpty { return (choice, products) }
+      if variant.offering == fallbackOffering { return (nil, []) }
+    }
+    guard let ids = catalog.paywallProducts(fallbackOffering, entitlement: entitlement) else {
+      throw DawgError.unknownProduct
+    }
+    let products = try await fetch(ids)
+    try checkUser()
+    return (nil, products)
   }
 
   @discardableResult

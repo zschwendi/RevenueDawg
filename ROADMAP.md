@@ -2,7 +2,7 @@
 
 ## Available for evaluation
 
-Swift SDK, optional native store example, StoreKit verification and V2 processing, Firestore projections, consumable wallets, role-gated HTTP queries, operator CLI, emulator demo and CI.
+Swift SDK with [optional offline cold starts](docs/v0.1/SDK.md#offline-cold-starts), native store example with [remote paywall variants](docs/v0.1/REMOTE-PAYWALL.md), StoreKit verification and V2 processing, Firestore projections, consumable wallets, role-gated HTTP queries, operator CLI, emulator demo and manual CI.
 
 ## Before a stable release
 

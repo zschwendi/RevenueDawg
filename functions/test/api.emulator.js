@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { transaction, config } from "./fixture.js";
+import { readFileSync } from "node:fs";
 import { local } from "./local.js";
 
 test("Auth + HTTP + signed test StoreKit payloads + Firestore", async (t) => {
@@ -29,6 +30,55 @@ test("Auth + HTTP + signed test StoreKit payloads + Firestore", async (t) => {
       },
     }),
   });
+  await t.test(
+    "remote paywalls require admin, detect competing writes and roll back",
+    async () => {
+      const input = JSON.parse(
+        readFileSync(new URL("../../paywall.example.json", import.meta.url)),
+      );
+      const reader = await user("reader");
+      const placement = { placement: "default" };
+      await post("paywall", null, placement, 401);
+      await post("paywall", alice, { placement: "../bad" }, 400);
+      assert.equal((await post("paywall", alice, placement)).variant, null);
+      await post("admin/set-paywall", alice, input, 403);
+      await post("admin/set-paywall", reader, input, 403);
+      await post("admin/set-paywall", admin, { ...input, price: 1 }, 400);
+      const published = await post("admin/set-paywall", admin, input);
+      assert.equal(published.revision, 1);
+      assert.deepEqual(
+        await post("admin/paywall", reader, placement),
+        published,
+      );
+      const mine = await post("paywall", alice, placement);
+      assert.equal(mine.revision, 1);
+      assert.ok(["control", "short"].includes(mine.variant.id));
+      assert.deepEqual(
+        await post("paywall", alice, {
+          ...placement,
+          customer: other.customer,
+        }),
+        mine,
+      );
+      await post("admin/set-paywall", admin, input, 409);
+      const reset = await post("admin/set-paywall", admin, {
+        ...published,
+        variants: [],
+      });
+      assert.equal(reset.revision, 2);
+      assert.equal((await post("paywall", alice, placement)).variant, null);
+      const log = (await post("admin/audit", admin)).items;
+      for (const result of ["ok", "denied", "failed"])
+        assert(
+          log.some(
+            (i) =>
+              i.action === "set-paywall" &&
+              i.target === "default" &&
+              i.result === result,
+          ),
+        );
+    },
+  );
   await t.test("authentication and stable binding", async () => {
     await post("customer", null, {}, 401);
     await post("verify", "invalid", {}, 401);

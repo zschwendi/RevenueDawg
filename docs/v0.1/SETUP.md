@@ -61,7 +61,7 @@ const { rdReader, rdAdmin, ...other } = user.customClaims ?? {}
 await auth.setCustomUserClaims(user.uid, { ...other, rdReader: true })
 ```
 
-Use rdAdmin only for operators who need reconciliation and audit access. To revoke, write just `other` and revoke refresh tokens. Record role changes in your IAM change log. The API checks both token claims and current user claims. A fresh interactive sign-in within 15 minutes is required. A token refresh does not reset the sign-in timestamp.
+Use rdAdmin only for operators who need reconciliation, audit access or [paywall publishing](REMOTE-PAYWALL.md). To revoke, write just `other` and revoke refresh tokens. Record role changes in your IAM change log. The API checks both token claims and current user claims. A fresh interactive sign-in within 15 minutes is required. A token refresh does not reset the sign-in timestamp.
 
 ## Upgrade and recovery
 

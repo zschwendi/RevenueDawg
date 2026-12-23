@@ -12,7 +12,8 @@ Use the [prerequisites](SETUP.md). Run from a clean checkout. The first five com
 ./rd demo
 swift test
 swift test --package-path Examples
-node --test cli/paywall-check.test.mjs
+node --test cli/*.test.mjs
+./rd paywall-validate paywall.example.json catalog.example.json
 swift build --package-path Examples
 cli/build-apple.sh
 gitleaks git --redact
@@ -21,12 +22,14 @@ gitleaks git --redact
 - Unit tests exercise catalog validation, identity fields, entitlement expiry, grace, revocation and ordering. A test-only ephemeral issuer signs synthetic JWS documents. The deployment trust configuration rejects those test signatures.
 - The integration suite runs the HTTP handler against emulated Firebase Authentication and Firestore. It checks owner conflicts, guest linking, direct rules denial, concurrent credits and spending, subscription transitions, notification retries, pagination, audit and role changes. Apple API responses come from a synthetic fixture.
 - Smoke loads the exported HTTPS function through the Firebase Functions emulator. It tests registration, access and error paths with dummy credentials. The demo exercises CLI reads through the local adapter. Its GIF replays captured synthetic output with condensed timing.
-- Swift tests cover identity, URL validation and cache expiry. The build script links the SDK for macOS, iOS including iPadOS, visionOS, tvOS and watchOS and type-checks the SwiftUI store against iOS and visionOS. The two example executables build on macOS.
+- Swift tests cover identity, URL validation, cache expiry, server denial, cold starts with injected StoreKit evidence and paywall validation. The build script links the SDK for macOS, iOS including iPadOS, visionOS, tvOS and watchOS and type-checks the SwiftUI store against iOS and visionOS. The two example executables build on macOS.
 - GitHub Actions is manual only. Pushes, pull requests and tags do not start CI. Use the Actions tab to launch a check when needed. To draft release notes, explicitly run `gh workflow run release.yml --ref vX.Y.Z` for an existing reviewed tag containing the manual workflow. The release job runs checks first and leaves publication to the maintainer.
 
 ## Before releasing a paywall change
 
-Run the [simulator checks and phased rollout checklist](PAYWALL.md) across your supported runtimes. Verify that failed loads can recover and alerts group by app version, build and OS.
+Run the [simulator checks and phased rollout checklist](PAYWALL.md) across your supported runtimes. Verify that failed loads can recover and alerts group by app version, build and OS. Test a [remote variant](REMOTE-PAYWALL.md), an empty assignment and a stale edit. Confirm an unknown layout or an older backend keeps the bundled design.
+
+For [offline access](SDK.md#offline-cold-starts), verify an actual sandbox purchase online, terminate the app, disconnect and reopen as the same Firebase user. Check expiry, airplane mode, sign-out and a different UID. Verify that restoring connectivity replaces local access, including after a refund. The simulator checks inject purchases. They cannot establish live Apple behavior.
 
 ## Live acceptance still required
 

@@ -1,4 +1,7 @@
 name: PaywallCheck
+packages:
+  RevenueDawg:
+    path: SDK
 options:
   deploymentTarget:
     iOS: "16.0"
@@ -13,6 +16,8 @@ targets:
     type: application
     platform: iOS
     sources: [Host.swift, Paywall.swift, PaywallEvents.swift]
+    dependencies:
+      - package: RevenueDawg
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: dev.revenuedawg.paywallcheck
       INFOPLIST_KEY_UILaunchScreen_Generation: YES

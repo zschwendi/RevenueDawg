@@ -15,7 +15,8 @@ import XCTest
     if !buy.isHittable { app.swipeUp() }
     XCTAssertTrue(buy.isEnabled && buy.isHittable)
     XCTAssertFalse(app.buttons["paywall.retry"].exists)
-    let expected = afterRetry
+    let expected =
+      afterRetry
       ? "paywall_requested,paywall_load_failed,paywall_retry,paywall_rendered"
       : "paywall_requested,paywall_rendered"
     let predicate = NSPredicate(format: "label == %@", expected)
@@ -39,6 +40,29 @@ import XCTest
       expectBuy(app, afterRetry: true)
       app.terminate()
     }
+  }
+
+  func testRemoteCopyAndCheckoutUseTheSameVariant() {
+    let app = launch("--variant")
+    expectBuy(app)
+    XCTAssertTrue(app.staticTexts["Pro everywhere"].exists)
+    XCTAssertTrue(app.staticTexts["All Pro features"].exists)
+    XCTAssertFalse(app.staticTexts["Unlock Pro"].exists)
+    XCTAssertEqual(app.staticTexts["variants"].label, "short")
+    app.buttons["paywall.buy"].tap()
+    let match = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label == %@", "short,short"),
+      object: app.staticTexts["variants"])
+    XCTAssertEqual(XCTWaiter.wait(for: [match], timeout: 5), .completed)
+    XCTAssertTrue(app.staticTexts["events"].label.hasSuffix("paywall_purchased"))
+  }
+
+  func testOfflineKeychainSurvivesRelaunchAndClearsAtSignOut() {
+    let first = launch("--save-hint")
+    XCTAssertTrue(first.staticTexts["Saved"].waitForExistence(timeout: 10))
+    first.terminate()
+    let next = launch("--recover-hint")
+    XCTAssertTrue(next.staticTexts["Recovered and cleared"].waitForExistence(timeout: 10))
   }
 
   func testActiveCustomerHasNoCheckout() {

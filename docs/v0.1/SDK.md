@@ -55,7 +55,41 @@ Use `try await client.spend("credits", amount: 1, key: savedUUID)` online only. 
 
 ## Cache and identity boundary
 
-Refresh at launch, foreground, after purchases and before sensitive operations. The RAM-only cache is scoped to a single instance. Certain connection failures allow up to six hours of UI access from the server timestamp, bounded by each entitlement's expiry. Offline snapshots omit balances and subscription details. The cache is empty after relaunch. `refresh(allowOffline: false)` requires a server response. The device clock and local state are untrusted. Gate protected backend operations against server data and schedule UI refresh at expiry. On sign-out cancel the listener, call `await client.signOut()`, and clear the previous user's views before switching accounts.
+By default, `refresh()` uses only a session-local memory cache on selected connection errors. `refresh(allowOffline: false)` always requires the server. Use `snapshot.isOffline` to distinguish a local result. Refresh at launch, on foreground, after purchases and before sensitive operations. Cancel the listener, call `await client.signOut()` and clear the previous user's views before switching accounts.
+
+### Offline cold starts
+
+Opt in when creating the actor. Supply a live, synchronous lookup of the current Firebase UID, including when token refresh is unavailable. Do not close over a fixed UID for that lookup. Initialize the actor after local Auth state has settled. Unlike the online-only `connect` helper above, check the local hint **before** waiting for registration or a network token.
+
+```swift
+guard let uid = Auth.auth().currentUser?.uid else { throw DawgError.identityChanged }
+let client = try RevenueDawg(
+    endpoint: endpoint, environment: .sandbox, uid: uid,
+    offlineUserID: { Auth.auth().currentUser?.uid }
+) {
+    guard let user = Auth.auth().currentUser, user.uid == uid else {
+        throw DawgError.identityChanged
+    }
+    return (uid, try await user.getIDToken())
+}
+
+// At launch, use app-defined rendering functions for this same signed-in session.
+if let hint = await client.localEntitlements() {
+    renderLocalUI(pro: hint.allows("pro"))
+}
+// Keep trying the network. A successful response always replaces local UI.
+_ = try await client.customer()
+let latest = try await client.refresh()
+renderLocalUI(pro: latest.allows("pro"))
+```
+
+On first use, call `customer()` online and obtain a successful entitlement snapshot. The SDK keeps the app account token, customer hash, environment, confirmed grants and server timestamp in a [device-only Keychain item](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly) scoped by app, endpoint, environment and user. It stores no bearer token, receipt, credit balance or transaction history. A missing or inaccessible record yields no offline hint.
+
+On relaunch, [verified StoreKit current entitlements](https://developer.apple.com/documentation/storekit/transaction/currententitlements) must match the app, environment, account token and a previously authorized product. Only directly purchased non-consumables and auto-renewable subscriptions qualify. Unverified, upgraded and revoked purchases are ignored. Grace is bounded by the last server-confirmed grace deadline. The earlier of subscription expiry and server expiry applies to active plans. All hints end strictly before six hours from the server snapshot, even lifetime hints. Reading a hint never extends it.
+
+The opt-in `refresh()` path also tries this check on offline, connection, DNS and timeout URL errors. An unavailable credential provider may throw its own error before an HTTP request. Use `localEntitlements()` for the immediate startup path and retry the server when connectivity returns. Never use the local hint to override an authentication failure or authoritative removal. Clear the UI on sign-out, identity errors, denial, expiry or an empty response. If registration fails offline, keep only a still-valid hint for the same session. Reevaluate `allows` as time passes and schedule refresh at the earlier cutoff. Never gate protected server operations with a device snapshot.
+
+No online history, no matching Apple purchase or no current user means no offline unlock. A missed revocation may remain invisible while offline. The manual-token sandbox app does not have a persistent Auth session and leaves this feature off. Test your signed app with Apple Sandbox on a device before shipping.
 
 ## Examples
 
@@ -69,7 +103,7 @@ For a read-only display of entitlements and balances, set RD_URL and RD_UID and 
 
 1. Pick an offering with one entitlement, such as the example monthly and lifetime Pro choices. Use the same entitlement in the active-access check. Add an annual subscription to the catalog and list it first in the offering to show it first. Product IDs must match App Store Connect.
 2. Provide your own headline, accurate benefits, app terms and privacy links. The sandbox example omits the legal URLs. Set both URLs before shipping. Edit the icon and colors in SwiftUI. The example never advertises a trial or discounts without eligibility checks.
-3. Load plans with `client.products(offering:)`. Show localized StoreKit prices and full billing periods. Products outside auto-renewable subscriptions and one-time non-consumables are excluded. Clear stale selections when changing offerings.
+3. Use [remote paywall configuration](REMOTE-PAYWALL.md) or load plans directly with `client.products(offering:)`. Show localized StoreKit prices and full billing periods. Products outside auto-renewable subscriptions and one-time non-consumables are excluded. Clear stale selections when changing offerings.
 4. Keep one transaction listener in your signed-in app session. Purchase the selected product through the SDK and use the verified snapshot to show confirmation. Do not grant access for a pending or cancelled purchase. Keep restore available and surface unresolved items. The server still authorizes protected actions.
 
 Run `swift test --package-path Examples` on macOS to check plan selection. Test with real Sandbox products, including a missing product, a cancelled purchase and a fresh-device restore, before shipping. A code change to this layout requires an app update. The default event sink logs locally. [Handle failed loads, connect your own analytics and check render rates](PAYWALL.md).

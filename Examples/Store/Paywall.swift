@@ -1,3 +1,4 @@
+import RevenueDawg
 import StoreKit
 import SwiftUI
 
@@ -45,6 +46,8 @@ struct Paywall: View {
   let loadPlans: @MainActor () async throws -> [PaywallPlan]
   var report: PaywallEvent.Sink = PaywallEvent.log
   var loadTimeout: Duration = .seconds(20)
+  var configuration: PaywallConfiguration? = nil
+  private var compact: Bool { configuration?.variant?.layout == .compact }
   let active: Bool
   let busy: Bool
   let status: String
@@ -65,7 +68,7 @@ struct Paywall: View {
 
   var body: some View {
     ScrollView {
-      content.padding(.horizontal, 22).padding(.vertical, 28)
+      content.padding(.horizontal, 22).padding(.vertical, compact ? 14 : 28)
         .frame(maxWidth: 510).frame(maxWidth: .infinity)
     }
     .background(backdrop)
@@ -103,18 +106,20 @@ struct Paywall: View {
   var backdrop: some View { Color.white }
 
   var content: some View {
-    VStack(spacing: 16) {
-      Image(systemName: active ? "checkmark.seal.fill" : "pawprint.fill")
-        .font(.system(size: 40, weight: .bold)).foregroundStyle(blue).accessibilityHidden(true)
-      Text(active ? "You’re all set" : title)
-        .font(.largeTitle.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+    VStack(spacing: compact ? 10 : 16) {
+      if !compact || active {
+        Image(systemName: active ? "checkmark.seal.fill" : "pawprint.fill")
+          .font(.system(size: 40, weight: .bold)).foregroundStyle(blue).accessibilityHidden(true)
+      }
+      Text(active ? "You’re all set" : (configuration?.variant?.title ?? title))
+        .font(compact ? .title2.bold() : .largeTitle.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
       if active {
         Text("Pro is active on this account.")
           .accessibilityIdentifier("paywall.active")
           .onAppear { outcome(.alreadyActive) }
       } else {
         VStack(alignment: .leading, spacing: 10) {
-          ForEach(benefits, id: \.self) { value in
+          ForEach(configuration?.variant?.benefits ?? benefits, id: \.self) { value in
             Label { Text(value) } icon: {
               Image(systemName: "checkmark").font(.body.bold()).foregroundStyle(blue)
             }

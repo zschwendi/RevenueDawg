@@ -2,6 +2,8 @@
 
 A working purchase API can still have a broken paywall on one OS version. The [SwiftUI example](../../Examples/Store/Paywall.swift) distinguishes opening the screen from laying out a usable plan. Test those paths separately, then watch each build and OS during rollout.
 
+To try another headline, layout or set of plans, see [remote configuration and variant measurement](REMOTE-PAYWALL.md). Local presentation remains the fallback.
+
 ## Recover without guessing a price
 
 The example displays a loading indicator while it fetches products and checks access. If loading throws, produces no supported plan or exceeds 20 seconds, it displays an explanation, **Retry** and **Restore purchases**. Retry starts one fresh attempt. A late result from a timed-out attempt cannot replace the new plans. The transaction listener stays alive independently. No fallback invents products or grants access.
@@ -19,6 +21,7 @@ Copy [Paywall.swift](../../Examples/Store/Paywall.swift) and [PaywallEvents.swif
 | `paywall_already_active` | The customer already has access. Exclude this visit from expected checkouts. |
 | `paywall_load_failed` | A load threw, timed out or yielded no supported plans. Count each failed attempt. |
 | `paywall_retry` | The user started another attempt on this screen. |
+| `paywall_purchased` | An immediate checkout returned a server snapshot with access. |
 | `paywall_purchase_failed`, `paywall_restore_failed` | The purchase or restore handler threw. Normal cancellation and pending approval are separate states. |
 
 Every event includes `app_version`, `app_build`, `platform` and `os_version`. Failures include a bounded `error_domain` and `error_code`, including StoreKit codes, `timeout` and `no_supported_plans`. Keep raw errors, user info, IDs, receipts, request URLs and tokens out of analytics.
@@ -67,7 +70,7 @@ node --test cli/paywall-check.test.mjs
 cli/test-paywall-ui.sh
 ```
 
-The [UI tests](../../Examples/PaywallUI/PaywallUITests.swift) compile the actual example paywall into a disposable test app. They use injected display plans and failures. They check a hittable buy button, recovery after an empty result, StoreKit error and timeout, event counts, restore availability and existing access. The checkout handler never charges anyone.
+The [UI tests](../../Examples/PaywallUI/PaywallUITests.swift) compile the actual example paywall into a disposable test app. They use injected display plans and failures. They check a hittable buy button, recovery after an empty result, StoreKit error and timeout, event counts, restore availability, existing access and variant attribution. A separate scenario saves a synthetic grant to the simulator Keychain, relaunches, injects a matching purchase and verifies cleanup on sign-out. The checkout handler never charges anyone.
 
 The script creates and removes its own simulator for each available iOS 16+ runtime. To require specific installed versions, pass them explicitly, for example `cli/test-paywall-ui.sh 27.0 27.1`. Missing requested runtimes fail the check. Run the list you support across compatible Xcode installations. Installed runtimes alone may leave gaps. Adapt the test to your real app's presentation path and check localized prices and a real Sandbox purchase on a device. GitHub Actions does not run this automatically.
 

@@ -1,4 +1,5 @@
 import { check, Fault, uuid, name, numeric, normalize } from "./model.js";
+import { validatePaywall, assignment } from "./paywall.js";
 import { customerId } from "./ledger.js";
 
 const hash = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
@@ -6,7 +7,15 @@ const jws = (s) =>
   typeof s === "string" &&
   s.length <= 100000 &&
   /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+$/.test(s);
-const actions = ["customer", "transactions", "events", "audit", "reconcile"];
+const actions = [
+  "customer",
+  "transactions",
+  "events",
+  "audit",
+  "reconcile",
+  "paywall",
+  "set-paywall",
+];
 export function handler({ config, store, apple, auth }) {
   const current = async (id) => normalize(config, ...(await apple.current(id)));
   async function confirmed(hint) {
@@ -89,6 +98,11 @@ export function handler({ config, store, apple, auth }) {
           environment: config.environment,
           catalog: config.catalog,
         };
+      case "/v1/paywall": {
+        check(name(b.placement), "invalid_placement");
+        const value = await store.paywall(b.placement);
+        return assignment(validatePaywall(value, config.catalog), id);
+      }
       case "/v1/entitlements":
         return store.snapshot(id);
       case "/v1/transactions":
@@ -124,7 +138,9 @@ export function handler({ config, store, apple, auth }) {
       "unknown_endpoint",
       404,
     );
-    const read = ["customer", "transactions", "events"].includes(action);
+    const read = ["customer", "transactions", "events", "paywall"].includes(
+      action,
+    );
     const hasRole = (claims) =>
       claims?.rdAdmin === true || (read && claims?.rdReader === true);
     const allowed =
@@ -134,13 +150,24 @@ export function handler({ config, store, apple, auth }) {
       Number.isInteger(identity.auth_time) &&
       Math.abs(Date.now() / 1000 - identity.auth_time) <= 900 &&
       hasRole((await auth.getUser(identity.uid)).customClaims);
-    const target =
-      action !== "reconcile" && hash(b.customer)
+    const paywall = action === "paywall" || action === "set-paywall";
+    const target = paywall
+      ? name(b.placement)
+        ? b.placement
+        : null
+      : action !== "reconcile" && hash(b.customer)
         ? b.customer
         : numeric(b.transaction)
           ? b.transaction
           : null;
     return store.audit(id, action, target, allowed, async () => {
+      if (action === "paywall") {
+        check(name(b.placement), "invalid_placement");
+        return store.paywall(b.placement);
+      }
+      if (action === "set-paywall") {
+        return store.setPaywall(validatePaywall(b, config.catalog));
+      }
       if (action === "customer") {
         check(hash(b.customer));
         return store.snapshot(b.customer);

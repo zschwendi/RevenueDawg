@@ -1,6 +1,7 @@
 import Foundation
 import OSLog
 import StoreKit
+import RevenueDawg
 
 /// Forward these bounded fields to the app's existing event sink if desired.
 /// No account data, receipt, arbitrary error descriptions, URLs or userInfo.
@@ -11,12 +12,13 @@ struct PaywallEvent: Equatable, Sendable {
     case alreadyActive = "paywall_already_active"
     case loadFailed = "paywall_load_failed"
     case retry = "paywall_retry"
+    case purchased = "paywall_purchased"
     case purchaseFailed = "paywall_purchase_failed"
     case restoreFailed = "paywall_restore_failed"
   }
 
   let kind: Kind
-  let fields: [String: String]
+  private(set) var fields: [String: String]
   typealias Sink = @MainActor (PaywallEvent) -> Void
 
   init(_ kind: Kind, error: Error? = nil) {
@@ -52,6 +54,15 @@ struct PaywallEvent: Equatable, Sendable {
       }
     }
     fields = values
+  }
+
+  func attributed(to configuration: PaywallConfiguration?) -> PaywallEvent {
+    guard let configuration, let variant = configuration.variant else { return self }
+    var copy = self
+    copy.fields["placement"] = configuration.placement
+    copy.fields["variant_id"] = variant.id
+    copy.fields["paywall_revision"] = String(configuration.revision)
+    return copy
   }
 
   private static let logger = Logger(subsystem: "RevenueDawg", category: "Paywall")

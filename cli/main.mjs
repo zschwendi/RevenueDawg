@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { createHash, createPrivateKey } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync, renameSync } from "node:fs";
+import { validatePaywall } from "../functions/src/paywall.js";
 import { validateCatalog, check, uuid } from "../functions/src/model.js";
 const [command, arg, extra] = process.argv.slice(2);
 const print = (value) => console.log(JSON.stringify(value, null, 2));
@@ -168,6 +169,22 @@ async function request(path, body, base = process.env.RD_URL) {
 }
 async function main() {
   switch (command) {
+    case "paywall-validate":
+      return print(
+        validatePaywall(
+          JSON.parse(readFileSync(arg, "utf8")),
+          load(extra ?? "catalog.local.json"),
+        ),
+      );
+    case "paywall":
+      return request("paywall", { placement: arg ?? "default" });
+    case "paywall-get":
+      return request("admin/paywall", { placement: arg ?? "default" });
+    case "paywall-set": {
+      const input = JSON.parse(readFileSync(arg, "utf8"));
+      check(input && Array.isArray(input.variants), "Expected paywall JSON");
+      return request("admin/set-paywall", input);
+    }
     case "paywall-check": {
       const { checkPaywall } = await import("./paywall-check.mjs");
       check(
@@ -223,7 +240,7 @@ async function main() {
       return request("admin/audit", { cursor: arg });
     default:
       console.log(
-        "RevenueDawg 0.1 · StoreKit infrastructure\n\n  ./rd doctor [catalog.json] | prepare | test | smoke | demo | setup | upgrade\n  ./rd health | register | me | paywall-check < counts.json\n  ./rd customer HASH | transactions [HASH|-] [CURSOR] | events [HASH|-] [CURSOR]\n  ./rd reconcile TRANSACTION_ID | audit [CURSOR]\n\nSee docs/v0.1 for credentials and deployment.",
+        "RevenueDawg 0.1 · StoreKit infrastructure\n\n  ./rd doctor [catalog.json] | prepare | test | smoke | demo | setup | upgrade\n  ./rd health | register | me | paywall-check < counts.json\n  ./rd paywall [PLACEMENT] | paywall-get [PLACEMENT] | paywall-set FILE | paywall-validate FILE [CATALOG]\n  ./rd customer HASH | transactions [HASH|-] [CURSOR] | events [HASH|-] [CURSOR]\n  ./rd reconcile TRANSACTION_ID | audit [CURSOR]\n\nSee docs/v0.1 for credentials and deployment.",
       );
       if (command && command !== "help") process.exitCode = 2;
   }

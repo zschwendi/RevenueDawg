@@ -14,7 +14,8 @@ IDs from Apple are decimal **strings**. Dates are integer Unix milliseconds. A q
 | customers/{hash}/balances/{entitlement} | id, balance (signed integer). A refund after consumption can create debt. |
 | customers/{hash}/spends/{uuid} | key, entitlement, amount, balance, spentAt. Repeated keys return this original receipt. |
 | events/{notificationUUID} | id, type, subtype?, signedAt, receivedAt, outcome. Optional source (original notification transaction ID), transaction (projected ID), customer. |
-| audit/{autoId} | actor hash, action, target? (customer hash or transaction ID), at, result, optional completedAt. |
+| paywalls/{placement} | revision, updatedAt, variants. Each variant holds id, weight, title, benefits, offering and layout. [Validation and rollback](REMOTE-PAYWALL.md). The latest revision replaces the previous one in a Firestore transaction. No per-user assignment documents. |
+| audit/{autoId} | actor hash, action, target? (customer hash, transaction ID or paywall placement), at, result, optional completedAt. |
 
 ## Transaction fields
 

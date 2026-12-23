@@ -26,6 +26,10 @@ These examples assume 12 equal months. To estimate **net savings**, start with y
 
 **Start with [the native paywall](Examples/Store/Paywall.swift).** Change the headline, benefits, colors and plan order. StoreKit supplies the price and billing period. The image uses sample prices.
 
+**Test a different paywall without shipping a new build.** Once the integration is in your app, [publish JSON variants](docs/v0.1/REMOTE-PAYWALL.md) for copy, layout and offering. Compare renders and purchases in your own analytics. A single CLI command restores the built-in layout.
+
+**Open offline.** [Opt in to cold starts](docs/v0.1/SDK.md#offline-cold-starts) for returning customers. The SDK checks a recent server grant against verified StoreKit purchases on the same account.
+
 **Keep checkout available.** A failed load shows Retry and Restore. [Check for missing buy buttons](docs/v0.1/PAYWALL.md) by app build and OS version, run the local simulator tests and roll out updates in phases.
 
 **Use one Swift package.** Sell subscriptions, lifetime upgrades and consumables. Restore purchases and retry interrupted transactions. The Swift SDK has no external dependencies.

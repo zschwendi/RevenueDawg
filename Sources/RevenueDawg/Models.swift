@@ -67,10 +67,17 @@ public struct Snapshot: Codable, Sendable {
   public let subscriptions: [Subscription]
   public let balances: [Balance]
 
+  /// True for local presentation hints. Never sent to or decoded from the API.
+  public internal(set) var isOffline = false
+  private enum CodingKeys: CodingKey {
+    case customer, environment, asOf, entitlements, subscriptions, balances
+  }
+  static let maxAge: Int64 = 21_600_000
+
   /// A presentation hint only. Authorize protected operations on your server.
   public func allows(_ entitlement: String, at date: Date = Date()) -> Bool {
     let now = Int64(date.timeIntervalSince1970 * 1000)
-    guard now >= asOf - 60000, now - asOf < 21_600_000 else { return false }
+    guard now >= asOf - 60000, now - asOf < Self.maxAge else { return false }
     return entitlements.contains {
       $0.id == entitlement && ($0.until ?? .max) > max(now, asOf)
     }
@@ -78,11 +85,11 @@ public struct Snapshot: Codable, Sendable {
 
   func offline(at date: Date) -> Snapshot? {
     let ms = Int64(date.timeIntervalSince1970 * 1000)
-    guard ms >= asOf, ms - asOf < 21_600_000 else { return nil }
+    guard ms >= asOf, ms - asOf < Self.maxAge else { return nil }
     return Snapshot(
       customer: customer, environment: environment, asOf: asOf,
       entitlements: entitlements.filter { ($0.until ?? .max) > ms },
-      subscriptions: [], balances: [])
+      subscriptions: [], balances: [], isOffline: true)
   }
 }
 

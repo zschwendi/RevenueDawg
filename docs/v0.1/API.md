@@ -8,6 +8,7 @@ Except for health and Apple notifications, send `Authorization: Bearer <Firebase
 |---|---|---|
 | GET /v1/health | None, public | status, version, environment. Configuration loaded. |
 | POST /v1/customer | `{}` | Creates or returns stable customer hash, appAccountToken, environment and catalog. |
+| POST /v1/paywall | `{"placement":"default"}` | Assigned `{placement, revision, variant}` for the caller. The variant omits weights and is null when disabled. See [configuration](REMOTE-PAYWALL.md). |
 | POST /v1/entitlements | `{}` | Current snapshot for the verified UID. Register first. |
 | POST /v1/transactions | `{"cursor":null}` | Page of this customer's transaction records. |
 | POST /v1/verify | `{"signedTransaction":"…"}` | Verify StoreKit's JWS, fetch current Apple state, commit, return snapshot. |
@@ -37,13 +38,15 @@ Apple outcomes are `recorded`, `stale`, `duplicate`, `unbound`, `test` or `unhan
 
 ## Administrative calls
 
-All routes below use POST and require recent nonanonymous authentication. The token and current Firebase user record must both authorize the operation. Use `rdReader: true` for read-only integrations. A stronger `rdAdmin: true` permits all five routes. See [role provisioning](SETUP.md#cli-and-operator-access).
+All routes below use POST and require recent nonanonymous authentication. The token and current Firebase user record must both authorize the operation. Use `rdReader: true` for read-only integrations. A stronger `rdAdmin: true` permits all administrative routes. See [role provisioning](SETUP.md#cli-and-operator-access).
 
 | Path | Minimum claim | Body | Response |
 |---|---|---|---|
 | /v1/admin/customer | rdReader | `{"customer":"<64 lowercase hex>"}` | Snapshot |
 | /v1/admin/transactions | rdReader | Optional customer and cursor | Page of transaction projections |
 | /v1/admin/events | rdReader | Optional customer and cursor | Page of notification observations |
+| /v1/admin/paywall | rdReader | `{"placement":"default"}` | Current `{placement, revision, variants}` or revision zero with no variants. |
+| /v1/admin/set-paywall | rdAdmin | [Full config](../../paywall.example.json) with the current revision | Replaces the presentation, increments revision and returns the updated config. Stale revisions return `409 paywall_conflict`. Empty variants disable it. |
 | /v1/admin/audit | rdAdmin | Optional cursor | Page of access records, potentially including the in-progress read |
 | /v1/admin/reconcile | rdAdmin | `{"transaction":"1001"}` | Fresh Apple lookup of a known transaction. Returns outcome, customer and effective transaction ID. Cannot transfer ownership. |
 

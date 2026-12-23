@@ -48,6 +48,7 @@ struct SignIn: View {
 
 struct StoreView: View {
   let client: RevenueDawg
+  @State private var configuration: PaywallConfiguration?
   @State private var products: [Product] = []
   @State private var status = ""
   @State private var active = false
@@ -58,12 +59,16 @@ struct StoreView: View {
     @Environment(\.purchase) private var present
   #endif
 
+  private func record(_ event: PaywallEvent) {
+    report(event.attributed(to: configuration))
+  }
+
   var body: some View {
     Paywall(
       title: "Unlock Pro",
       benefits: ["Full access to Pro features", "Restore on your other devices"],
       loadPlans: {
-        let available = try await client.products()
+        let offer = try await client.paywall(entitlement: "pro")
         try Task.checkCancellation()
         var unresolved = false
         if !retriedDeliveries {
@@ -74,12 +79,14 @@ struct StoreView: View {
         }
         let snapshot = try await client.refresh(allowOffline: false)
         try Task.checkCancellation()
-        products = available
+        configuration = offer.configuration
+        products = offer.products
         show(snapshot)
         if unresolved { status = "Some purchases still need verification" }
-        return available.compactMap(PaywallPlan.init)
+        return offer.products.compactMap(PaywallPlan.init)
       },
-      report: report,
+      report: record,
+      configuration: configuration,
       active: active, busy: busy, status: status,
       // Supply your app’s terms and privacy URLs before shipping.
       terms: nil, privacy: nil,
@@ -99,7 +106,7 @@ struct StoreView: View {
             if !result.unresolved.isEmpty { status = "Some purchases need review." }
             else if !active { status = "No active Pro purchase found." }
           } catch {
-            report(PaywallEvent(.restoreFailed, error: error))
+            record(PaywallEvent(.restoreFailed, error: error))
             status = "Restore failed. Check your account."
           }
         }
@@ -140,12 +147,14 @@ struct StoreView: View {
         let result = try await client.purchase(product)
       #endif
       switch result {
-      case .purchased(let snapshot): show(snapshot)
+      case .purchased(let snapshot):
+        show(snapshot)
+        if active { record(PaywallEvent(.purchased)) }
       case .cancelled: status = "Cancelled"
       case .pending: status = "Awaiting approval"
       }
     } catch {
-      report(PaywallEvent(.purchaseFailed, error: error))
+      record(PaywallEvent(.purchaseFailed, error: error))
       status = "Purchase or verification failed. Retry unfinished purchases."
     }
   }

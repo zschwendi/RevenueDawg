@@ -152,6 +152,26 @@ export class Ledger {
       next: docs.length > 50 ? docs[49].id : null,
     };
   }
+  async paywall(placement) {
+    const data = (
+      await this.collection("paywalls").doc(placement).get()
+    ).data();
+    return {
+      placement,
+      revision: data?.revision ?? 0,
+      variants: data?.variants ?? [],
+    };
+  }
+  async setPaywall({ placement, revision, variants }) {
+    const ref = this.collection("paywalls").doc(placement);
+    return this.db.runTransaction(async (tx) => {
+      const previous = (await tx.get(ref)).data();
+      check((previous?.revision ?? 0) === revision, "paywall_conflict", 409);
+      const value = { revision: revision + 1, variants };
+      tx.set(ref, { ...value, updatedAt: Date.now() });
+      return { placement, ...value };
+    });
+  }
   async audit(actor, action, target, allowed, fn) {
     const log = this.collection("audit").doc();
     await log.create({

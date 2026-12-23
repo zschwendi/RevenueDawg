@@ -1,0 +1,22 @@
+{
+  "placement": "default",
+  "revision": 0,
+  "variants": [
+    {
+      "id": "control",
+      "weight": 50,
+      "title": "Unlock Pro",
+      "benefits": ["Full access to Pro features", "Restore on your other devices"],
+      "offering": "default",
+      "layout": "standard"
+    },
+    {
+      "id": "short",
+      "weight": 50,
+      "title": "Get Pro on all your devices",
+      "benefits": ["Unlock every Pro feature"],
+      "offering": "default",
+      "layout": "compact"
+    }
+  ]
+}
